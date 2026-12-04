@@ -14,7 +14,8 @@ Pokémon Showdown publishes individual replay logs, but a single replay does not
 
 - Collects new public replays for three Generation 9 singles formats.
 - Parses each battle into two team-level records.
-- Captures first-KO timing and outcome fields while explicitly marking same-turn double KOs and no-KO finishes.
+- Captures first-KO timing, observed moves, and outcome fields while explicitly marking same-turn double KOs and no-KO finishes.
+- Classifies team strategy with deterministic roster-and-move rules, including separate weather and tactical tags.
 - Stores compressed Parquet batches and a match-to-file manifest in GitHub Releases.
 - Validates release asset IDs and SHA-256 digests before analysis.
 - Consolidates remote batches into a temporary runtime cache for faster Polars queries.
@@ -34,7 +35,7 @@ A normal battle produces two team records, so this release represents about 176,
 ## Dashboard structure
 
 - **Overview:** computed findings, usage patterns, outcome uncertainty, recent usage change, rating distribution, and battle length.
-- **First KO study:** data readiness, the primary association estimate, uncertainty, subgroup comparisons, exclusions, and linked source battles.
+- **First KO study:** data readiness, the primary association estimate, strategy/timing/rating comparisons, uncertainty, exclusions, and linked source battles.
 - **Pokémon:** a filterable comparison table and linked profiles with daily trends, common teammates, and source battles.
 - **Players:** activity and outcome comparisons with linked team choices and battle history.
 - **Battles:** searchable replay records with linked players, linked Pokémon, both rosters, and the original Showdown replay.
@@ -69,6 +70,7 @@ showdown_app/
 showdown_pipeline/
   schema.py          versioned team-record data contract
   parser.py          deterministic replay and first-KO parsing
+  strategy.py        explainable team archetypes, tags, and evidence
   ingestion.py       incremental collection and resumable enrichment
 scripts/
   ingest.py          thin pipeline command-line entry point
@@ -113,7 +115,7 @@ Collect new replays using the current schema:
 python -m scripts.ingest --mode incremental
 ```
 
-Upgrade a limited number of existing batches with first-KO data:
+Upgrade a limited number of existing batches with first-KO and observed-move data:
 
 ```bash
 python -m scripts.ingest \
@@ -137,11 +139,51 @@ assets rather than committed to the branch.
 - **95% interval:** Wilson score interval for observed win rate.
 - **Usage change:** latest seven-day usage minus the preceding seven-day usage.
 - **First-KO win rate:** share of eligible matches won by the side whose opponent fainted first.
+- **Strategy first-KO share:** how often teams in one archetype took the first KO.
+- **Strategy first-KO conversion:** how often that archetype won after taking the first KO.
 
 See [the first-KO analysis plan](docs/FIRST_KO_ANALYSIS.md),
+[team-strategy classification contract](docs/TEAM_STRATEGY_CLASSIFICATION.md),
 [data dictionary](docs/DATA_DICTIONARY.md), and
 [architecture notes](docs/ARCHITECTURE.md) for details.
 
 ## Limitations
 
 Public replays are not a random sample of every battle. Results are descriptive, not causal: player skill, teammates, matchups, and replay-selection behavior can influence both Pokémon selection and outcomes. Public account names also may not correspond one-to-one with people.
+
+## Cog/Op architecture
+
+This project uses a lightweight Cog/Op structure without requiring the
+external OpenTeams preview runtime. Existing deterministic pipeline modules
+are treated as Cogs: each has a bounded responsibility and produces structured
+facts. Ops compose those Cogs into a user-facing outcome such as a metagame
+briefing or battle explanation.
+
+Frames in `frames/` provide reusable domain context and evidence rules for
+future AI-backed Cogs. The proposed boundaries are documented in `cogs/` and
+`ops/`. `showdown_cogs/` contains concrete boundaries for replay parsing,
+dataset health, metagame facts, and first-KO evidence without adding a model
+dependency. A future provider can consume their output to write or review an
+explanation while the deterministic analysis remains authoritative.
+
+## Python library
+
+The repository is also an installable `showdown-meta-lab` library. Its public
+API exposes replay parsing, team-strategy classification, dataset-quality
+review, metagame facts, first-KO evidence, and composed Ops:
+
+```bash
+python -m pip install -e .
+```
+
+```python
+from showdown_meta_lab import run_pipeline_review_op
+
+review = run_pipeline_review_op("dataset.parquet")
+print(review["report"]["status"])
+```
+
+No AI account or API key is required. The Ops produce structured JSON-friendly
+results that can be inspected directly, used by the Streamlit app, or supplied
+to Codex for an optional explanation. See [the library guide](docs/COG_OP_LIBRARY.md)
+and [the stage-by-stage pipeline contract](docs/PIPELINE.md).

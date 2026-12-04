@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from html import escape
+from math import ceil
 from urllib.parse import quote_plus
 
 import polars as pl
@@ -15,20 +17,32 @@ from showdown_app.analytics import (
     pokemon_profile_url,
 )
 from showdown_app.charts import (
+    first_ko_conversion_by_turn_chart,
     first_ko_rate_chart,
     pokemon_trend_chart,
+    recovery_by_turn_chart,
     simple_bar_chart,
+    strategy_recovery_chart,
+    strategy_first_ko_chart,
+    tied_strategy_chart,
     usage_bar_chart,
     usage_win_scatter,
 )
 from showdown_app.config import RELEASE_REPOSITORY, TIERS
 from showdown_app.data_source import TierDataset
 from showdown_app.services import (
+    cached_first_ko_conversion_by_strategy_and_turn,
     cached_first_ko_by_rating,
+    cached_first_ko_by_strategy,
+    cached_tied_ko_by_strategy,
     cached_first_ko_by_turn,
     cached_first_ko_matches,
     cached_first_ko_summary,
+    cached_recovery_by_strategy_and_turn,
+    cached_tied_ko_matches,
     cached_player_leaderboard,
+    cached_player_loss_analysis,
+    cached_player_matchup_analysis,
     cached_player_profile,
     cached_pokemon_matches,
     cached_pokemon_names,
@@ -48,6 +62,669 @@ from showdown_app.ui import (
     render_source_badge,
     render_team_card,
 )
+
+
+def _render_legacy_player_coach(
+    dataset: TierDataset,
+    tier: str,
+    min_rating: int,
+    summary: dict,
+    global_stats: pl.DataFrame,
+) -> None:
+    """Primary product surface: a compact, evidence-linked player snapshot."""
+    st.markdown("## Player coaching")
+    coach_leaderboard = cached_player_leaderboard(
+        str(dataset.dataset_path),
+        min_rating,
+        minimum_matches=5,
+    )
+    player_options = ["Choose a player"] + coach_leaderboard["player"].to_list()
+    selected_player = st.selectbox(
+        "Select a public replay account",
+        player_options,
+    )
+    if selected_player != "Choose a player":
+        player_summary, player_pokemon, player_matches = cached_player_profile(
+            str(dataset.dataset_path), selected_player, min_rating
+        )
+        loss_analysis = cached_player_loss_analysis(
+            str(dataset.dataset_path), selected_player, min_rating
+        )
+        wins = player_matches.filter(pl.col("winner") == selected_player)
+        losses = player_matches.filter(pl.col("loser") == selected_player)
+        global_top = global_stats.head(30)
+        global_names = global_top["pokemon"].to_list()
+        global_rank = {name: index + 1 for index, name in enumerate(global_names)}
+        global_reference = global_top.select([
+            "pokemon",
+            pl.col("win_rate").alias("global_win_rate"),
+            pl.col("appearances").alias("global_appearances"),
+        ])
+        focused_pokemon = (
+            player_pokemon
+            .filter(pl.col("pokemon").is_in(global_names))
+            .join(global_reference, on="pokemon", how="inner")
+            .with_columns(
+                (pl.col("win_rate") - pl.col("global_win_rate")).alias("gap")
+            )
+        )
+        common_pokemon = focused_pokemon.sort("appearances", descending=True).head(1)
+        minimum_watch_appearances = max(2, ceil(player_summary["matches"] * 0.10))
+        watch_candidates = focused_pokemon.filter(
+            (pl.col("appearances") >= minimum_watch_appearances)
+            & (pl.col("gap") <= -0.08)
+        )
+        watch_pokemon = (
+            watch_candidates.sort("gap").head(1)
+            if not watch_candidates.is_empty()
+            else pl.DataFrame()
+        )
+        average_win_turns = wins["turns"].mean() if not wins.is_empty() else None
+        average_loss_turns = losses["turns"].mean() if not losses.is_empty() else None
+
+        used_name = common_pokemon["pokemon"][0] if not common_pokemon.is_empty() else "—"
+        watch_name = watch_pokemon["pokemon"][0] if not watch_pokemon.is_empty() else "No standout Pokémon"
+        watch_rate = float(watch_pokemon["win_rate"][0]) if not watch_pokemon.is_empty() else 0
+        watch_global_rate = float(watch_pokemon["global_win_rate"][0]) if not watch_pokemon.is_empty() else 0
+        watch_appearances = int(watch_pokemon["appearances"][0]) if not watch_pokemon.is_empty() else 0
+        watch_global_appearances = int(watch_pokemon["global_appearances"][0]) if not watch_pokemon.is_empty() else 0
+        watch_rank = global_rank.get(watch_name, "—")
+        win_width = max(4, min(100, round(float(player_summary["win_rate"]) * 100)))
+        loss_width = max(4, 100 - win_width)
+        max_turns = max(
+            float(average_win_turns or 0), float(average_loss_turns or 0), 1
+        )
+        win_turn_width = max(4, round(float(average_win_turns or 0) / max_turns * 100))
+        loss_turn_width = max(4, round(float(average_loss_turns or 0) / max_turns * 100))
+        win_turn_text = f"{average_win_turns:.0f}" if average_win_turns is not None else "—"
+        loss_turn_text = f"{average_loss_turns:.0f}" if average_loss_turns is not None else "—"
+        first_ko_loss_rate = loss_analysis["first_ko_loss_rate"] or 0
+        first_ko_width = max(4, min(100, round(first_ko_loss_rate * 100)))
+        loss_pattern = loss_analysis["strategy_pattern"]
+        overall_rate = float(player_summary["win_rate"])
+        strategy_outlier = (
+            loss_pattern is not None
+            and loss_pattern["battles"] >= 5
+            and float(loss_pattern["win_rate"]) <= overall_rate - 0.08
+        )
+        pattern_name = (
+            loss_pattern["strategy"]
+            if strategy_outlier
+            else "No clear outlier"
+        )
+        pattern_rate = float(loss_pattern["win_rate"]) if strategy_outlier else overall_rate
+        pattern_width = max(4, min(100, round(pattern_rate * 100)))
+        if strategy_outlier:
+            strategy_detail = (
+                f"{loss_pattern['strategy']} · {loss_pattern['battles']} battles · meaningful gap"
+            )
+        elif loss_pattern:
+            strategy_detail = (
+                f"Lowest observed: {loss_pattern['strategy']} · no meaningful gap"
+            )
+        else:
+            strategy_detail = "Not enough repeated strategy labels"
+        typical_first_ko = loss_analysis["first_ko_loss_rate"] is None or 0.55 <= first_ko_loss_rate <= 0.65
+        first_ko_display = "Typical" if typical_first_ko else f"{first_ko_loss_rate:.1%}"
+        first_ko_detail = (
+            f"{loss_analysis['first_ko_covered_losses']:,} covered losses · near sample baseline"
+            if typical_first_ko
+            else f"{loss_analysis['first_ko_covered_losses']:,} covered losses"
+        )
+        if not typical_first_ko and loss_analysis["first_ko_covered_losses"] >= 20 and first_ko_loss_rate >= 0.7:
+            action_text = "Review the opening turns: most covered losses follow losing the first KO."
+        elif average_loss_turns is not None and average_win_turns is not None and average_loss_turns < average_win_turns - 3:
+            action_text = "Review early-game decisions: losses end notably sooner than wins."
+        elif strategy_outlier:
+            action_text = f"Compare {loss_pattern['strategy']} losses with your other team styles."
+        elif not watch_pokemon.is_empty() and watch_rate < watch_global_rate - 0.08:
+            action_text = (
+                f"When using {watch_name}, this player won {watch_rate:.1%} of "
+                f"{watch_appearances} battles vs {watch_global_rate:.1%} overall."
+            )
+        else:
+            action_text = "Open individual losses to look for a repeatable turning point."
+        if watch_pokemon.is_empty():
+            watch_panel_html = (
+                '<div class="snapshot-watch snapshot-watch-neutral">'
+                '<div class="snapshot-label"><span>POKÉMON WATCHLIST</span>'
+                '<span>NO STANDOUT</span></div>'
+                f'<div class="watch-neutral-title">No top-30 Pokémon clears the evidence threshold.</div>'
+                f'<div class="watch-meta">REQUIRES {minimum_watch_appearances}+'
+                ' PLAYER TEAMS (10% OF SAMPLE) AND AN 8-POINT GAP VS OVERALL</div>'
+                '</div>'
+            )
+        else:
+            watch_panel_html = f"""
+              <div class="snapshot-watch">
+                <div class="snapshot-label"><span>WHEN THIS PLAYER USES {escape(watch_name).upper()}</span><span>OVERALL RANK #{watch_rank}</span></div>
+                <div class="watch-meta">PLAYER'S TEAMS: {watch_appearances} BATTLES · ALL {escape(watch_name).upper()} TEAMS: {watch_global_appearances:,} BATTLES</div>
+                <div class="bar-row"><span>PLAYER'S TEAMS</span><i class="loss" style="width:{max(4, round(watch_rate * 100))}%"></i><b>{watch_rate:.1%}</b></div>
+                <div class="bar-row"><span>ALL TEAMS</span><i style="width:{max(4, round(watch_global_rate * 100))}%"></i><b>{watch_global_rate:.1%}</b></div>
+                <small>This compares teams using {escape(watch_name)}, not opponents using it.</small>
+              </div>
+            """
+        st.markdown(
+            f"""
+            <div class="player-snapshot">
+              <div class="snapshot-heading">
+                <div><span class="snapshot-kicker">PLAYER SNAPSHOT</span>
+                <h2>{escape(selected_player)}</h2></div>
+                <a href="{escape(player_profile_url(tier, min_rating, selected_player), quote=True)}"
+                   target="_self">FULL PROFILE ↗</a>
+              </div>
+              <div class="snapshot-stats">
+                <div><span>BATTLES</span><strong>{player_summary['matches']:,}</strong></div>
+                <div><span>WINS</span><strong>{player_summary['wins']:,}</strong></div>
+                <div><span>WIN RATE</span><strong>{player_summary['win_rate']:.1%}</strong></div>
+              </div>
+              <div class="snapshot-section">
+                <div class="snapshot-label"><span>WIN / LOSS BALANCE</span><span>{player_summary['win_rate']:.1%} W</span></div>
+                <div class="split-bar"><i style="width:{win_width}%"></i><b style="width:{loss_width}%"></b></div>
+              </div>
+              <div class="snapshot-columns">
+                <div class="snapshot-panel">
+                  <div class="snapshot-label">FIRST-KO CHECK</div>
+                  <div class="snapshot-big">{first_ko_display}</div>
+                  <small>LOSSES AFTER OPPONENT FIRST KO · {first_ko_detail.upper()}</small>
+                  <div class="mini-bar"><i style="width:{first_ko_width}%"></i></div>
+                </div>
+                <div class="snapshot-panel">
+                  <div class="snapshot-label">STRATEGY TO WATCH</div>
+                  <div class="snapshot-big">{escape(pattern_name)}</div>
+                  <small>{escape(strategy_detail.upper())}</small>
+                  <div class="mini-bar"><i class="loss" style="width:{pattern_width}%"></i></div>
+                </div>
+              </div>
+              <div class="snapshot-panel snapshot-timing">
+                <div class="snapshot-label">WHEN LOSSES END</div>
+                <div class="bar-row"><span>WINS</span><i style="width:{win_turn_width}%"></i><b>{win_turn_text}</b></div>
+                <div class="bar-row"><span>LOSSES</span><i class="loss" style="width:{loss_turn_width}%"></i><b>{loss_turn_text}</b></div>
+                <small>AVERAGE TURNS · {escape(used_name)} MOST USED</small>
+              </div>
+              <div class="snapshot-action"><span>ACTION TO REVIEW</span><strong>{escape(action_text)}</strong></div>
+              {watch_panel_html}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            """
+            <div class="empty-coach-state">
+              <div class="empty-coach-icon">?</div>
+              <div><strong>Select a player</strong><span>See their record, team fingerprint, and battle pattern.</span></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+
+def render_player_coach(
+    dataset: TierDataset,
+    tier: str,
+    min_rating: int,
+    summary: dict,
+    global_stats: pl.DataFrame,
+) -> None:
+    """Show the smallest useful coaching report: counters and review items."""
+    st.markdown("## Player coaching")
+    leaderboard = cached_player_leaderboard(
+        str(dataset.dataset_path),
+        min_rating,
+        minimum_matches=3,
+        limit=1000,
+    )
+
+
+    options = ["Choose a player"] + leaderboard["player"].to_list()
+    player = st.selectbox(
+        "Find a player · type to search",
+        options,
+        help="Start typing a public replay account name to filter the list.",
+    )
+    if player == "Choose a player":
+        st.markdown(
+            '<div class="empty-coach-state"><div class="empty-coach-icon">?</div>'
+            '<div><strong>Select a player</strong><span>See what beats them and what to review on their own teams.</span></div></div>',
+            unsafe_allow_html=True,
+        )
+        return
+
+    player_summary, player_pokemon, _ = cached_player_profile(
+        str(dataset.dataset_path), player, min_rating
+    )
+    loss_analysis = cached_player_loss_analysis(
+        str(dataset.dataset_path), player, min_rating
+    )
+    matchup = cached_player_matchup_analysis(
+        str(dataset.dataset_path), player, min_rating, global_stats
+    )
+    strategy_counters = matchup["strategy_counters"]
+    pokemon_counters = matchup["pokemon_counters"]
+    global_top = global_stats.head(30)
+    global_names = global_top["pokemon"].to_list()
+    global_reference = global_stats.select([
+        "pokemon",
+        pl.col("win_rate").alias("global_win_rate"),
+        pl.col("appearances").alias("global_appearances"),
+    ])
+    own_review = (
+        player_pokemon
+        .join(global_reference, on="pokemon", how="inner")
+        .with_columns(
+            (pl.col("win_rate") - pl.col("global_win_rate")).alias("gap")
+        )
+        .filter(
+            (pl.col("appearances") >= max(2, ceil(player_summary["matches"] * 0.10)))
+            & (pl.col("global_appearances") >= 30)
+            & (pl.col("gap") <= -0.08)
+        )
+        .sort("gap")
+        .head(3)
+    )
+    own_success = (
+        player_pokemon
+        .join(global_reference, on="pokemon", how="inner")
+        .with_columns(
+            (pl.col("win_rate") - pl.col("global_win_rate")).alias("gap")
+        )
+        .filter(
+            (pl.col("appearances") >= max(2, ceil(player_summary["matches"] * 0.10)))
+            & (pl.col("global_appearances") >= 30)
+        )
+        .sort("gap", descending=True)
+        .head(3)
+    )
+    if strategy_counters.is_empty():
+        strategy_title = "No clear strategy counter"
+        strategy_detail = "Not enough repeated matchups to separate strategies."
+    else:
+        strategy = strategy_counters.row(0, named=True)
+        strategy_title = strategy["strategy"]
+        strategy_detail = (
+            f"{strategy['wins']:,} wins in {strategy['battles']:,} matchups "
+            f"({strategy['win_rate']:.1%} player win rate)"
+        )
+    strategy_width = 0 if strategy_counters.is_empty() else round(float(strategy_counters["win_rate"][0]) * 100)
+    own_strategy = loss_analysis["strategy_pattern"]
+    strong_strategy = loss_analysis["strategy_strength"]
+    own_strategy_is_outlier = (
+        own_strategy is not None
+        and own_strategy["battles"] >= 5
+        and float(own_strategy["win_rate"]) <= float(player_summary["win_rate"]) - 0.08
+    )
+    if own_strategy_is_outlier:
+        own_strategy_title = own_strategy["strategy"]
+        own_strategy_detail = (
+            f"{own_strategy['win_rate']:.1%} win rate across "
+            f"{own_strategy['battles']} battles"
+        )
+        own_strategy_width = round(float(own_strategy["win_rate"]) * 100)
+    else:
+        own_strategy_title = "No clear outlier"
+        own_strategy_detail = "Your repeated strategy results are broadly similar."
+        own_strategy_width = round(float(player_summary["win_rate"]) * 100)
+    if strong_strategy:
+        strong_strategy_title = strong_strategy["strategy"]
+        strong_strategy_detail = (
+            f"{strong_strategy['win_rate']:.1%} win rate across "
+            f"{strong_strategy['battles']} battles"
+        )
+        strong_strategy_width = round(float(strong_strategy["win_rate"]) * 100)
+    else:
+        strong_strategy_title = "No clear strength"
+        strong_strategy_detail = "Not enough repeated strategy labels."
+        strong_strategy_width = 0
+    counter_rows = "".join(
+        f'<div class="diagnostic-row"><span>{escape(row["pokemon"])}</span>'
+        f'<i class="loss" style="width:{max(4, round(float(row["win_rate"]) * 100))}%"></i>'
+        f'<b>{row["win_rate"]:.1%} · {row["wins"]}/{row["battles"]}</b></div>'
+        for row in pokemon_counters.head(3).to_dicts()
+    )
+    if not counter_rows:
+        counter_rows = '<div class="diagnostic-empty">No repeated top-30 counter yet.</div>'
+    own_rows = "".join(
+        f'<div class="diagnostic-row"><span>{escape(row["pokemon"])}</span>'
+        f'<i class="loss" style="width:{max(4, round(float(row["win_rate"]) * 100))}%"></i>'
+        f'<b>{row["win_rate"]:.1%} / {row["global_win_rate"]:.1%}</b></div>'
+        for row in own_review.to_dicts()
+    )
+    if not own_rows:
+        own_rows = '<div class="diagnostic-empty">No clear own-team outlier.</div>'
+    success_rows = "".join(
+        f'<div class="diagnostic-row"><span>{escape(row["pokemon"])}</span>'
+        f'<i style="width:{max(4, round(float(row["win_rate"]) * 100))}%"></i>'
+        f'<b>{row["win_rate"]:.1%} / {row["global_win_rate"]:.1%}</b></div>'
+        for row in own_success.to_dicts()
+    )
+    if not success_rows:
+        success_rows = '<div class="diagnostic-empty">No repeated Pokémon strength yet.</div>'
+
+    st.markdown(
+        f"""
+        <div class="coach-report">
+          <div class="coach-report-head">
+            <div><span class="snapshot-kicker">LOSS DIAGNOSTIC</span><h2>{escape(player)}</h2></div>
+            <a href="{escape(player_profile_url(tier, min_rating, player), quote=True)}" target="_self">FULL PROFILE ↗</a>
+          </div>
+          <div class="coach-report-stats"><span>{player_summary['matches']:,} BATTLES</span><span>{player_summary['win_rate']:.1%} WIN RATE</span></div>
+          <div class="diagnostic-heading">WHERE WIN RATE DROPS</div>
+          <div class="diagnostic-grid">
+            <div class="diagnostic-card diagnostic-primary">
+              <div class="snapshot-label">LOWEST WIN RATE AGAINST AN OPPONENT STRATEGY</div>
+              <strong>{escape(strategy_title)}</strong>
+              <small>{escape(strategy_detail)}</small>
+              <div class="mini-bar"><i class="loss" style="width:{max(4, strategy_width)}%"></i></div>
+            </div>
+            <div class="diagnostic-card">
+              <div class="snapshot-label">YOUR STRATEGY TO REVIEW</div>
+              <strong>{escape(own_strategy_title)}</strong>
+              <small>{escape(own_strategy_detail)}</small>
+              <div class="mini-bar"><i class="loss" style="width:{max(4, own_strategy_width)}%"></i></div>
+            </div>
+            <div class="diagnostic-card">
+              <div class="snapshot-label">LOWEST WIN RATE AGAINST OPPONENT POKÉMON</div>
+              {counter_rows}
+              <small>Bars show this player’s win rate when the opponent used that Pokémon. Fraction = wins / those matchups.</small>
+            </div>
+            <div class="diagnostic-card">
+              <div class="snapshot-label">OWN POKÉMON TO REVIEW</div>
+              {own_rows}
+              <small>Bars show player win rate; the comparison is player / overall win rate.</small>
+            </div>
+          </div>
+          <div class="diagnostic-heading diagnostic-heading-strength">WHAT IS WORKING</div>
+          <div class="diagnostic-grid">
+            <div class="diagnostic-card">
+              <div class="snapshot-label">YOUR STRONGEST STRATEGY</div>
+              <strong>{escape(strong_strategy_title)}</strong>
+              <small>{escape(strong_strategy_detail)}</small>
+              <div class="mini-bar"><i style="width:{max(4, strong_strategy_width)}%"></i></div>
+            </div>
+            <div class="diagnostic-card">
+              <div class="snapshot-label">OWN POKÉMON THAT WORK WELL</div>
+              {success_rows}
+              <small>Player / overall win rate · enough player and global evidence.</small>
+            </div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown("### Explore")
+    tools = [
+        ("PLAYER", "Player explorer", f"?page=players&tier={tier}&rating={min_rating}"),
+        ("REPLAY", "Battle explorer", f"?page=battles&tier={tier}&rating={min_rating}"),
+        ("STUDY", "First-KO study", f"?page=first-ko&tier={tier}&rating={min_rating}"),
+        ("META", "Metagame overview", f"?page=overview&tier={tier}&rating={min_rating}"),
+    ]
+    tool_columns = st.columns(4)
+    for column, (label, title, url) in zip(tool_columns, tools, strict=True):
+        with column:
+            st.markdown(
+                f'<a class="tool-tile" href="{escape(url, quote=True)}" target="_self">'
+                f'<span>{escape(label)}</span><strong>{escape(title)} ↗</strong></a>',
+                unsafe_allow_html=True,
+            )
+
+
+def render_project_journal(
+    dataset: TierDataset,
+    tier: str,
+    min_rating: int,
+) -> None:
+    """Render the short project story and design decisions."""
+    st.markdown("## Project journal")
+    render_section_intro(
+        "A short record of what was built, why it was built that way, and what the "
+        "data can—and cannot—say."
+    )
+    entries = [
+        (
+            "01 · The problem",
+            "From replay logs to useful questions",
+            "Pokémon Showdown provides individual public replays, but a replay does "
+            "not answer broader questions about teams, players, or matchups. The "
+            "project turns many logs into traceable evidence for a player-facing dashboard.",
+        ),
+        (
+            "02 · The pipeline",
+            "A daily path from API to dashboard",
+            """### 1. Find public replays
+
+The scheduled job calls Pokémon Showdown’s replay-search endpoint for a format such
+as Gen 9 OU. Results are collected newest-to-oldest using the `before` timestamp,
+so the next run can continue from the oldest known replay instead of starting over.
+
+### 2. Fetch and parse each battle
+
+For every replay ID, the pipeline makes a second request for the replay’s JSON log.
+The parser reads the player names, ratings, winner, turns, revealed Pokémon,
+observed moves, faint events, and first-KO fields. One battle becomes two team-level
+records—one for each player.
+
+### 3. Write durable batches
+
+Those records are written as compressed Parquet files. Batching keeps the data small,
+column-oriented, and fast for Polars queries. The pipeline writes a temporary file
+first and replaces the final file only after the write succeeds.
+
+### 4. Track everything in the manifest
+
+The manifest is the pipeline’s index. It maps every `match_id` to its Parquet batch,
+stores the total match count and oldest timestamp, records schema versions, and
+tracks enrichment failures. This makes ingestion incremental and resumable: a crash
+or failed API call does not require rebuilding completed work.
+
+### 5. Enrich historical data
+
+Older batches can be upgraded with first-KO and observed-move fields. Each replay is
+validated before its rows replace the legacy rows. Failed IDs remain recorded so a
+later run can retry them without losing the rest of the batch.
+
+### 6. Publish a versioned release
+
+GitHub Actions runs the scheduled ingestion and publishes the Parquet archives and
+manifest JSON as GitHub Release assets. GitHub is the durable data store; generated
+data is not committed to the source branch.
+
+### 7. Prepare the dashboard dataset
+
+When the Streamlit app starts, it checks the release API, selects the archive and
+manifest for the chosen format, validates asset IDs and available SHA-256 digests,
+checks the manifest-to-Parquet match count, and builds a temporary consolidated
+Parquet file for analysis. The dashboard therefore reads the validated release,
+not a random local data directory.""",
+        ),
+        (
+            "03 · The analysis",
+            "Descriptive evidence before strong conclusions",
+            """The analysis layer turns team records into questions a player can inspect:
+
+- **Usage:** how often a Pokémon appears in the filtered team records.
+- **Observed win rate:** how often teams containing it won.
+- **Strategy:** how visible rosters map to explainable archetypes.
+- **Matchups:** which opponent strategies and Pokémon appear in a player’s losses.
+- **First KO:** whether the side whose opponent faints first is more likely to win.
+
+Every result keeps its denominator visible. The dashboard separates tied KOs, no-KO
+finishes, partial rosters, and legacy records instead of silently treating them as
+ordinary wins or losses. Because public replays are not random, these are descriptive
+associations—not proof that one choice causes a result.""",
+        ),
+        (
+            "04 · The player coach",
+            "Turn statistics into something a player can use",
+            """The coach joins a player’s team record to the opponent’s record from the same
+match and asks four practical questions:
+
+1. Which opponent strategy produces the lowest win rate for this player?
+2. Which opponent Pokémon appear most often in the player’s losses?
+3. Which of the player’s own strategies perform below their personal baseline?
+4. Which of the player’s Pokémon and strategies appear to work well?
+
+Recommendations use evidence thresholds and compare player results with overall
+results. They point the player toward replays to review rather than claiming that a
+Pokémon alone caused a loss.""",
+        ),
+        (
+            "05 · The Cog/Op library",
+            "Keep evidence separate from presentation",
+            """The installable `showdown-meta-lab` package exposes the project’s reusable
+functions. Cogs do bounded work—parse a replay, check a dataset, classify a team, or
+calculate evidence. Ops compose several Cogs into a pipeline review or metagame brief.
+
+The package can be called from Python or the command line and returns structured,
+JSON-friendly results. It works without an AI account. A future AI provider could
+explain those results using Frames and evidence rules, but it would remain separate
+from the deterministic source of truth.""",
+        ),
+        (
+            "06 · The Python package",
+            "Make the work reusable outside the dashboard",
+            "The installable showdown-meta-lab package exposes functions for replay "
+            "parsing, dataset-quality checks, strategy classification, first-KO "
+            "evidence, metagame facts, and composed Ops. The same functions can be "
+            "called from Python or the command line without an AI account.",
+        ),
+        (
+            "07 · What changed",
+            "The important design lesson",
+            "The project started as a broad analytics dashboard and became more useful "
+            "when it centered on a concrete question: what should this player review? "
+            "The current interface favors a few defensible comparisons over a wall of "
+            "uninterpreted charts.",
+        ),
+    ]
+    for label, heading, body in entries:
+        with st.expander(f"{label}  ·  {heading}", expanded=label.startswith("01")):
+            st.markdown(body)
+
+    st.markdown("### Current project state")
+    state_left, state_right = st.columns(2)
+    with state_left:
+        st.markdown(
+            "**Working now**\n\n"
+            "- GitHub Release-backed data pipeline\n"
+            "- Installable Python library\n"
+            "- Player loss diagnostic\n"
+            "- First-KO research page"
+        )
+    with state_right:
+        st.markdown(
+            "**Next step**\n\n"
+            "- Add richer turn-level coaching evidence\n"
+            "- Show representative replay examples\n"
+            "- Improve team-building recommendations"
+        )
+
+    with st.expander("Package quick reference"):
+        st.code(
+            """from showdown_meta_lab import (
+    run_replay_parser_cog,
+    run_team_strategy_cog,
+    run_pipeline_review_op,
+    run_metagame_brief_op,
+)""",
+            language="python",
+        )
+        st.caption(
+            "Install with `python -m pip install -e .`; the package exposes "
+            "reusable deterministic functions and JSON-friendly reports."
+        )
+
+
+def _rate_headline(
+    frame: pl.DataFrame,
+    rate_column: str,
+    close_message: str,
+    leader_message: str,
+    spread_threshold: float = 0.06,
+) -> str:
+    """Turn a strategy comparison into a concise, data-led chart title."""
+    rows = [
+        row
+        for row in frame.select(["strategy", rate_column]).to_dicts()
+        if row[rate_column] is not None
+    ]
+    if not rows:
+        return close_message
+    rates = [float(row[rate_column]) for row in rows]
+    if max(rates) - min(rates) <= spread_threshold:
+        return close_message
+    leader = max(rows, key=lambda row: float(row[rate_column]))
+    return leader_message.format(strategy=leader["strategy"])
+
+
+def _strategy_turn_changes(frame: pl.DataFrame) -> list[tuple[str, float]]:
+    """Return each strategy's weighted late-minus-early win-rate change."""
+    early_bands = {
+        "Turns 1–5",
+        "Turns 6–10",
+        "Turns 11–15",
+        "Turns 16–20",
+    }
+    late_bands = {"Turns 21–30", "Turns 31–40", "Turn 41+"}
+    changes: list[tuple[str, float]] = []
+    for strategy in frame["strategy"].unique(maintain_order=True).to_list():
+        rows = frame.filter(pl.col("strategy") == strategy)
+        early = rows.filter(pl.col("turn_band").is_in(early_bands))
+        late = rows.filter(pl.col("turn_band").is_in(late_bands))
+        early_teams = int(early["matches"].sum()) if not early.is_empty() else 0
+        late_teams = int(late["matches"].sum()) if not late.is_empty() else 0
+        if not early_teams or not late_teams:
+            continue
+        early_rate = float(early["wins"].sum()) / early_teams
+        late_rate = float(late["wins"].sum()) / late_teams
+        changes.append((strategy, late_rate - early_rate))
+    return changes
+
+
+def _recovery_turn_headline(frame: pl.DataFrame) -> str:
+    """Describe which strategy gains the most recovery ground over time."""
+    gains = _strategy_turn_changes(frame)
+    if not gains:
+        return "Longer battles give first-KO losers more room to recover"
+    strategy, gain = max(gains, key=lambda item: item[1])
+    if gain < 0.05:
+        return "Battle length changes recovery only slightly across strategies"
+    return f"{strategy} gains the most recovery ground after turn 20"
+
+
+def _conversion_turn_headline(frame: pl.DataFrame) -> str:
+    """Describe how first-KO conversion changes after turn 20."""
+    changes = _strategy_turn_changes(frame)
+    if not changes:
+        return "Battle length adds context to the value of taking the first KO"
+    strategy, change = max(changes, key=lambda item: abs(item[1]))
+    if abs(change) < 0.05:
+        return "First-KO conversion stays stable after turn 20"
+    if change > 0:
+        return f"{strategy} converts first KOs better after turn 20"
+    return f"{strategy}'s first-KO advantage fades most after turn 20"
+
+
+def _group_rate_headline(
+    frame: pl.DataFrame,
+    category: str,
+    stable_message: str,
+    peak_message: str,
+) -> str:
+    """Create a finding-led title for a grouped first-KO rate chart."""
+    rows = [
+        row
+        for row in frame.select([category, "first_ko_win_rate"]).to_dicts()
+        if row["first_ko_win_rate"] is not None
+    ]
+    if not rows:
+        return stable_message
+    rates = [float(row["first_ko_win_rate"]) for row in rows]
+    if max(rates) - min(rates) <= 0.05:
+        return stable_message
+    leader = max(rows, key=lambda row: float(row["first_ko_win_rate"]))
+    return peak_message.format(group=leader[category])
 
 
 def render_overview(
@@ -177,25 +854,40 @@ def render_overview(
             st.markdown("### Largest declines")
             _render_mover_table(decliners)
 
-    st.markdown("## Who and what is represented")
+    st.markdown("## What this battle sample contains")
+    render_section_intro(
+        "Rating is measured in Pokémon Showdown ladder points. For each battle, "
+        "the dashboard averages the two recorded player ratings; for example, "
+        "'Under 1,200' means the battle's average player rating was below 1,200."
+    )
     distribution_left, distribution_right = st.columns(2)
     with distribution_left:
-        st.markdown("### Matches by rating band")
+        st.markdown("### Battles by average ladder rating")
         simple_bar_chart(
             cached_rating_distribution(str(dataset.dataset_path), min_rating),
             "rating_band",
             "matches",
             "Battles",
-            "#6941c6",
+            "#d9283b",
+            sort_order=[
+                "Under 1,200",
+                "1,200–1,399",
+                "1,400–1,599",
+                "1,600–1,799",
+                "1,800 and above",
+            ],
+            category_title="Average ladder rating",
         )
     with distribution_right:
-        st.markdown("### Matches by length")
+        st.markdown("### Battles by number of turns")
         simple_bar_chart(
             cached_turn_distribution(str(dataset.dataset_path), min_rating),
             "turn_band",
             "matches",
             "Battles",
-            "#0e9384",
+            "#249ccc",
+            sort_order=["Under 10", "10–19", "20–29", "30–39", "40–59", "60+"],
+            category_title="Battle length",
         )
 
     st.markdown("### Explore all Pokémon")
@@ -605,7 +1297,7 @@ def render_first_ko_analysis(
         st.markdown("### Historical enrichment")
         st.progress(enrichment_share)
         st.caption(
-            f"{enriched_matches:,} of {total_matches:,} battles have schema-v2 "
+            f"{enriched_matches:,} of {total_matches:,} battles have schema-v2+ "
             "event fields."
         )
     with readiness_right:
@@ -654,6 +1346,275 @@ def render_first_ko_analysis(
             f"interval is {interval_low:.1%}–{interval_high:.1%}. {direction}{sample_note}"
         )
 
+        by_strategy = cached_first_ko_by_strategy(dataset_path, min_rating)
+        if not by_strategy.is_empty():
+            st.markdown("## First KO by team strategy")
+            render_section_intro(
+                "Teams are grouped by their overall pace and defensive structure. "
+                "The plots compare how often each strategy earns the first KO with "
+                "what happens after it wins or loses that opening exchange."
+            )
+            move_evidence_teams = by_strategy["move_evidence_teams"].sum()
+            classified_team_sides = by_strategy["team_sides"].sum()
+            move_evidence_share = (
+                move_evidence_teams / classified_team_sides
+                if classified_team_sides
+                else 0
+            )
+            if move_evidence_share == 0:
+                st.warning(
+                    "The current release predates move capture, so these labels use "
+                    "the six-Pokémon rosters only. New schema-v3 ingestion records "
+                    "moves revealed in each replay; re-enrichment will make these "
+                    "classifications more specific."
+                )
+            elif move_evidence_share < 1:
+                st.info(
+                    f"Observed move evidence is available for {move_evidence_share:.1%} "
+                    "of eligible team sides. The remaining labels use roster-only signals."
+                )
+
+            strategy_chart_left, strategy_chart_right = st.columns(2)
+            with strategy_chart_left:
+                st.markdown(
+                    "#### "
+                    + _rate_headline(
+                        by_strategy,
+                        "first_ko_win_rate",
+                        "Strategy barely changes the payoff from taking the first KO",
+                        "{strategy} converts the first KO most often",
+                    )
+                )
+                st.caption(
+                    "Right means the strategy takes the first KO more often; higher "
+                    "means it converts that advantage more often. Point size is sample size."
+                )
+                strategy_first_ko_chart(by_strategy)
+            with strategy_chart_right:
+                st.markdown(
+                    "#### "
+                    + _rate_headline(
+                        by_strategy,
+                        "without_first_ko_win_rate",
+                        "No strategy clearly escapes the cost of losing the first KO",
+                        "{strategy} recovers best after losing the first KO",
+                    )
+                )
+                st.caption(
+                    "Right means the strategy loses the first KO more often; higher "
+                    "means it recovers from that disadvantage more successfully. "
+                    "Point size is sample size."
+                )
+                strategy_recovery_chart(by_strategy)
+            strategy_display = by_strategy.select([
+                pl.col("strategy").alias("Strategy"),
+                pl.col("technical_name").alias("Competitive term"),
+                pl.col("team_sides").alias("Eligible team sides"),
+                pl.col("first_ko_teams").alias("Took first KO"),
+                (pl.col("first_ko_rate") * 100).alias("First-KO share"),
+                (pl.col("first_ko_win_rate") * 100).alias("Win after first KO"),
+                (
+                    pl.col("without_first_ko_win_rate") * 100
+                ).alias("Win without first KO"),
+                (pl.col("first_ko_lift") * 100).alias("First-KO lift"),
+                (pl.col("move_evidence_pct") * 100).alias("Move evidence"),
+            ])
+            with st.expander("Show strategy details"):
+                st.dataframe(
+                    strategy_display,
+                    width="stretch",
+                    hide_index=True,
+                    column_config={
+                        "First-KO share": st.column_config.NumberColumn(format="%.1f%%"),
+                        "Win after first KO": st.column_config.NumberColumn(format="%.1f%%"),
+                        "Win without first KO": st.column_config.NumberColumn(format="%.1f%%"),
+                        "First-KO lift": st.column_config.NumberColumn(format="%+.1f pp"),
+                        "Move evidence": st.column_config.NumberColumn(format="%.1f%%"),
+                    },
+                )
+            conversion_by_turn = cached_first_ko_conversion_by_strategy_and_turn(
+                dataset_path,
+                min_rating,
+            )
+            if not conversion_by_turn.is_empty():
+                st.markdown(f"### {_conversion_turn_headline(conversion_by_turn)}")
+                st.caption(
+                    "This follows only team sides that took the first KO. Each point "
+                    "shows how often they eventually won within that strategy and "
+                    "battle-length band; point size shows the number of team sides."
+                )
+                first_ko_conversion_by_turn_chart(conversion_by_turn)
+                with st.expander("Show first-KO conversion by battle length"):
+                    st.dataframe(
+                        conversion_by_turn.select([
+                            pl.col("strategy").alias("Strategy"),
+                            pl.col("turn_band").alias("Battle length"),
+                            pl.col("matches").alias("First-KO teams"),
+                            pl.col("wins").alias("Wins"),
+                            (pl.col("win_rate") * 100).alias("Win rate"),
+                        ]),
+                        width="stretch",
+                        hide_index=True,
+                        column_config={
+                            "Win rate": st.column_config.NumberColumn(format="%.1f%%"),
+                        },
+                    )
+
+            recovery_by_turn = cached_recovery_by_strategy_and_turn(
+                dataset_path,
+                min_rating,
+            )
+            if not recovery_by_turn.is_empty():
+                st.markdown(f"### {_recovery_turn_headline(recovery_by_turn)}")
+                st.caption(
+                    "Each point is the share of teams that still won after losing the "
+                    "first KO. Point size shows the number of team sides in that band; "
+                    "the added 21–30, 31–40, and 41+ bands preserve the later-battle detail."
+                )
+                recovery_by_turn_chart(recovery_by_turn)
+                with st.expander("Show battle-length numbers"):
+                    st.dataframe(
+                        recovery_by_turn.select([
+                            pl.col("strategy").alias("Strategy"),
+                            pl.col("turn_band").alias("Battle length"),
+                            pl.col("matches").alias("Lost-first-KO teams"),
+                            pl.col("wins").alias("Wins"),
+                            (pl.col("win_rate") * 100).alias("Win rate"),
+                        ]),
+                        width="stretch",
+                        hide_index=True,
+                        column_config={
+                            "Win rate": st.column_config.NumberColumn(format="%.1f%%"),
+                        },
+                    )
+            tied_by_strategy = cached_tied_ko_by_strategy(dataset_path, min_rating)
+            if not tied_by_strategy.is_empty():
+                st.markdown(
+                    "### "
+                    + _rate_headline(
+                        tied_by_strategy,
+                        "win_rate",
+                        "Tied first KOs leave no clear strategy advantage",
+                        "{strategy} leads tied-KO outcomes in this sample",
+                    )
+                )
+                st.caption(
+                    "These battles have no uniquely credited first-KO side. Both team "
+                    "sides are retained, classified from the visible roster, and "
+                    "compared by ordinary battle outcome and average battle length. "
+                    "Point size shows sample size; partial rosters remain a visible limitation."
+                )
+                tied_strategy_chart(tied_by_strategy)
+                tied_display = tied_by_strategy.select([
+                    pl.col("strategy").alias("Strategy"),
+                    pl.col("technical_name").alias("Competitive term"),
+                    pl.col("team_sides").alias("Tied-battle team sides"),
+                    pl.col("wins").alias("Wins"),
+                    (pl.col("win_rate") * 100).alias("Win rate"),
+                    pl.col("average_turns").alias("Average turns"),
+                    pl.col("partial_team_sides").alias("Partial rosters"),
+                    (pl.col("roster_complete_pct") * 100).alias("Complete rosters"),
+                ])
+                with st.expander("Show tied-KO numbers"):
+                    st.dataframe(
+                        tied_display,
+                        width="stretch",
+                        hide_index=True,
+                        column_config={
+                            "Win rate": st.column_config.NumberColumn(format="%.1f%%"),
+                            "Complete rosters": st.column_config.NumberColumn(format="%.1f%%"),
+                        },
+                    )
+                tied_evidence = cached_tied_ko_matches(dataset_path, min_rating, 50)
+                if not tied_evidence.is_empty():
+                    st.markdown("### Fast tied battles and revealed teams")
+                    st.caption(
+                        "Sorted by battle length so early double-KO cases can be "
+                        "inspected directly. These are visible rosters, not claims "
+                        "that unrevealed Pokémon were absent."
+                    )
+                    st.dataframe(
+                        tied_evidence.select([
+                            pl.col("match_id").alias("Battle"),
+                            pl.col("turns").alias("Turns"),
+                            pl.col("winner").alias("Winner"),
+                            pl.col("p1_result").alias("Side 1 result"),
+                            pl.col("p1_strategy").alias("Side 1 strategy"),
+                            pl.col("p1_roster_count").alias("Side 1 revealed"),
+                            pl.col("p1_pokemon").alias("Side 1 Pokémon"),
+                            pl.col("p2_result").alias("Side 2 result"),
+                            pl.col("p2_strategy").alias("Side 2 strategy"),
+                            pl.col("p2_roster_count").alias("Side 2 revealed"),
+                            pl.col("p2_pokemon").alias("Side 2 Pokémon"),
+                        ]),
+                        width="stretch",
+                        hide_index=True,
+                    )
+            with st.expander("How the strategy labels work"):
+                st.markdown(
+                    "The classifier adds wall and attack evidence, then evaluates "
+                    "these rules from top to bottom. The first matching rule wins."
+                )
+                st.dataframe(
+                    pl.DataFrame([
+                        {
+                            "Archetype": "Strong defense",
+                            "Rule": (
+                                "3+ defensive anchors; 3+ recovery users; or wall "
+                                "score ≥7 with attack score <4"
+                            ),
+                        },
+                        {
+                            "Archetype": "Rush offense",
+                            "Rule": (
+                                "Screens/webs with wall score <3; or attack score "
+                                "≥6 with wall score <2.8"
+                            ),
+                        },
+                        {
+                            "Archetype": "Balanced",
+                            "Rule": (
+                                "2+ anchors; 1 anchor + 2 bulky supports and at most "
+                                "2 threats; or wall score ≥5 with attack score <5"
+                            ),
+                        },
+                        {
+                            "Archetype": "Bulky offense",
+                            "Rule": "Wall score ≥1.5 and attack score ≥2.2",
+                        },
+                        {
+                            "Archetype": "Fast offense",
+                            "Rule": "Visible roster that did not match a rule above",
+                        },
+                        {
+                            "Archetype": "Unclear",
+                            "Rule": "No Pokémon were visible",
+                        },
+                    ]),
+                    width="stretch",
+                    hide_index=True,
+                )
+                st.caption(
+                    "Wall score: defensive anchors +2.0, bulky support +0.8, "
+                    "recovery users +0.9, defensive utility users +0.35. Attack "
+                    "score: offensive threats +1.2 and setup users +1.1."
+                )
+                for row in by_strategy.iter_rows(named=True):
+                    st.markdown(
+                        f"**{row['strategy']} ({row['technical_name']}):** "
+                        f"{row['strategy_description']}"
+                    )
+                st.caption(
+                    "Weather, screens, hazards, pivoting, disruption, speed control, "
+                    "terrain, and Trick Room are separate tags because they can occur "
+                    "inside multiple pace archetypes."
+                )
+                st.markdown(
+                    "[Read the full classification contract on GitHub]"
+                    "(https://github.com/jonnboi13/showdown-cog-op/blob/main/"
+                    "docs/TEAM_STRATEGY_CLASSIFICATION.md)"
+                )
+
         by_turn = cached_first_ko_by_turn(dataset_path, min_rating)
         by_rating = cached_first_ko_by_rating(dataset_path, min_rating)
         if not by_turn.is_empty() or not by_rating.is_empty():
@@ -661,21 +1622,43 @@ def render_first_ko_analysis(
             render_section_intro(
                 "Breaking the result down helps test whether an early advantage behaves "
                 "differently in short versus long battles or across skill levels. Small "
-                "groups can move sharply, so each bar includes its match count on hover."
+                "groups can move sharply, so each point includes its match count on hover."
             )
             chart_left, chart_right = st.columns(2)
             with chart_left:
-                st.markdown("### By first-KO timing")
                 if by_turn.is_empty():
+                    st.markdown("### First-KO timing is not available yet")
                     st.info("No timing groups are available yet.")
                 else:
+                    st.markdown(
+                        "### "
+                        + _group_rate_headline(
+                            by_turn,
+                            "turn_band",
+                            "First-KO conversion stays stable across timing bands",
+                            "First-KO conversion peaks in {group}",
+                        )
+                    )
                     first_ko_rate_chart(by_turn, "turn_band", "First-KO turn")
             with chart_right:
-                st.markdown("### By ladder rating")
                 if by_rating.is_empty():
+                    st.markdown("### Ladder-rating groups are not available yet")
                     st.info("No rating groups are available yet.")
                 else:
-                    first_ko_rate_chart(by_rating, "rating_band", "Average battle rating")
+                    st.markdown(
+                        "### "
+                        + _group_rate_headline(
+                            by_rating,
+                            "rating_band",
+                            "First-KO conversion stays stable across ladder ratings",
+                            "First-KO conversion peaks at {group}",
+                        )
+                    )
+                    first_ko_rate_chart(
+                        by_rating,
+                        "rating_band",
+                        "Average Pokémon Showdown ladder rating",
+                    )
 
     st.markdown("## What enters the calculation")
     inclusion_left, exclusion_right = st.columns(2)
@@ -713,9 +1696,10 @@ def render_first_ko_analysis(
     )
     with st.expander("Research roadmap"):
         st.markdown(
-            "1. Complete schema-v2 enrichment and report coverage by format.\n"
+            "1. Complete schema-v3 enrichment and report move coverage by format.\n"
             "2. Compare the overall rate with timing and rating subgroups.\n"
-            "3. Add controls for rating difference, battle length, and team composition.\n"
+            "3. Validate strategy labels against reviewed sample teams and add controls "
+            "for rating difference, battle length, and team composition.\n"
             "4. Test robustness across formats and future game generations."
         )
 
@@ -748,6 +1732,9 @@ def _render_first_ko_evidence(
         pl.col("player_link").alias("Player profile"),
         pl.col("first_ko_player").alias("First-KO player"),
         pl.col("outcome").alias("Result"),
+        pl.col("first_ko_strategy").alias("Strategy"),
+        pl.col("strategy_tags").alias("Strategy tags"),
+        pl.col("strategy_basis").alias("Label basis"),
         pl.col("first_ko_turn").alias("KO turn"),
         pl.col("first_ko_victim").alias("First faint"),
         pl.col("avg_rating").alias("Avg. rating"),

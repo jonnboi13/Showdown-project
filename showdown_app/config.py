@@ -51,7 +51,7 @@ RELEASE_API_URL = (
 )
 
 DEFAULT_TIER = "gen9ou"
-DEFAULT_MIN_RATING = 1500
+DEFAULT_MIN_RATING = 0
 
 _default_cache_root = Path(tempfile.gettempdir()) / "showdown-meta-lab-cache"
 CACHE_ROOT = Path(os.getenv("SHOWDOWN_CACHE_DIR", str(_default_cache_root)))

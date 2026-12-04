@@ -5,7 +5,7 @@ from __future__ import annotations
 import polars as pl
 
 
-RECORD_SCHEMA_VERSION = 2
+RECORD_SCHEMA_VERSION = 3
 
 TEAM_RECORD_SCHEMA: dict[str, pl.DataType] = {
     "schema_version": pl.Int16,
@@ -16,6 +16,7 @@ TEAM_RECORD_SCHEMA: dict[str, pl.DataType] = {
     "won": pl.Boolean,
     "turns": pl.Int64,
     "pokemon": pl.List(pl.String),
+    "moves": pl.List(pl.String),
     "uploadtime": pl.Int64,
     "first_ko_turn": pl.Int64,
     "first_ko_player": pl.String,
@@ -29,9 +30,10 @@ TEAM_RECORD_SCHEMA: dict[str, pl.DataType] = {
 def coerce_team_records(frame: pl.DataFrame) -> pl.DataFrame:
     """Return records in the current column order and physical types.
 
-    Missing first-KO columns remain null for legacy rows. That distinction is
-    important: null means "not parsed yet," while a version-2 row with
-    ``total_faints == 0`` means the replay was parsed and contained no faint.
+    Missing first-KO and move columns remain null for legacy rows. That
+    distinction is important: null moves mean "not captured," while an empty
+    move list on a version-3 row means no move event was observed. A version-2+
+    row with ``total_faints == 0`` means the replay contained no faint.
     """
     expressions: list[pl.Expr] = []
     for column, dtype in TEAM_RECORD_SCHEMA.items():

@@ -44,6 +44,7 @@ class TierDataset:
     asset_id: int
     asset_digest: str | None
     cache_hit: bool
+    release_check_status: str
 
 
 class DatasetSourceError(RuntimeError):
@@ -181,6 +182,20 @@ def _consolidate_parquet(raw_directory: Path, destination: Path) -> tuple[int, i
     return counts["records"], counts["matches"]
 
 
+def _remove_old_cache_directories(
+    tier_cache_root: Path,
+    current_directory: Path,
+) -> None:
+    """Remove completed old caches without touching active staging work."""
+    for candidate in tier_cache_root.iterdir():
+        if (
+            candidate.is_dir()
+            and candidate != current_directory
+            and not candidate.name.startswith(".")
+        ):
+            shutil.rmtree(candidate, ignore_errors=True)
+
+
 def _ready_dataset(
     tier: str,
     target_directory: Path,
@@ -207,6 +222,47 @@ def _ready_dataset(
         asset_id=archive_asset["id"],
         asset_digest=archive_asset.get("digest"),
         cache_hit=cache_hit,
+        release_check_status="verified",
+    )
+
+
+def _latest_validated_cache(tier: str) -> TierDataset | None:
+    tier_cache_root = CACHE_ROOT / RELEASE_TAG / tier
+    if not tier_cache_root.exists():
+        return None
+
+    completed_caches = [
+        candidate
+        for candidate in tier_cache_root.iterdir()
+        if candidate.is_dir()
+        and not candidate.name.startswith(".")
+        and (candidate / "source.json").exists()
+        and (candidate / "dataset.parquet").exists()
+        and (candidate / "manifest.json").exists()
+    ]
+    if not completed_caches:
+        return None
+
+    target_directory = max(
+        completed_caches,
+        key=lambda candidate: (candidate / "source.json").stat().st_mtime,
+    )
+    with (target_directory / "source.json").open("r", encoding="utf-8") as source:
+        metadata = json.load(source)
+    return TierDataset(
+        tier=tier,
+        dataset_path=target_directory / "dataset.parquet",
+        manifest_path=target_directory / "manifest.json",
+        remote_match_count=metadata["remote_match_count"],
+        actual_match_count=metadata["actual_match_count"],
+        record_count=metadata["record_count"],
+        integrity_gap=metadata["integrity_gap"],
+        release_updated_at=metadata["release_updated_at"],
+        release_url=metadata["release_url"],
+        asset_id=metadata["archive_asset_id"],
+        asset_digest=metadata.get("archive_digest"),
+        cache_hit=True,
+        release_check_status="cached-fallback",
     )
 
 
@@ -219,7 +275,13 @@ def ensure_tier_dataset(
         raise ValueError(f"Unsupported tier: {tier}")
 
     client = session or requests.Session()
-    release = fetch_release_metadata(client)
+    try:
+        release = fetch_release_metadata(client)
+    except requests.RequestException:
+        cached_dataset = _latest_validated_cache(tier)
+        if cached_dataset is not None:
+            return cached_dataset
+        raise
     assets = _release_assets(release)
     archive_name = f"{tier}_batches.zip"
     manifest_name = f"{tier}_manifest.json"
@@ -308,9 +370,7 @@ def ensure_tier_dataset(
                 raise
             shutil.rmtree(staging_directory, ignore_errors=True)
 
-        for old_cache in tier_cache_root.iterdir():
-            if old_cache.is_dir() and old_cache != target_directory:
-                shutil.rmtree(old_cache, ignore_errors=True)
+        _remove_old_cache_directories(tier_cache_root, target_directory)
     except Exception:
         shutil.rmtree(staging_directory, ignore_errors=True)
         raise

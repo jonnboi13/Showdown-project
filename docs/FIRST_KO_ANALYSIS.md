@@ -13,7 +13,7 @@ The primary estimate is:
 first-KO win rate = matches won by first-KO side / eligible matches
 ```
 
-An eligible match has schema-version-2 replay data and exactly one credited side
+An eligible match has schema-version-2-or-newer replay data and exactly one credited side
 on the first turn containing a faint event. Same-turn double KOs and matches with
 no faint are reported separately rather than silently removed.
 
@@ -45,6 +45,11 @@ The raw association is only the beginning. Useful stratifications include:
 A later model can estimate the association while controlling for rating
 difference, team composition, player repetition, and period effects. Conclusions
 must use “associated with winning,” not causal language.
+
+The team-archetype subgroup is now implemented with deterministic, reviewable
+rules. It reports both how often each strategy took the first KO and how often
+that strategy won after taking it. See `TEAM_STRATEGY_CLASSIFICATION.md` for the
+category contract, move-coverage limits, and validation roadmap.
 
 ## Bias and edge cases
 

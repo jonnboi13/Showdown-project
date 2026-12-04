@@ -9,6 +9,7 @@ import polars as pl
 import requests
 
 from showdown_pipeline.schema import RECORD_SCHEMA_VERSION, coerce_team_records
+from showdown_pipeline.strategy import encode_observed_move
 
 
 POKEMON_PATTERN = re.compile(r"^\|poke\|(p[12])\|([^|]+)")
@@ -19,6 +20,7 @@ ACTIVE_PATTERN = re.compile(
     r"^\|(?:switch|drag|replace|detailschange)\|(p[12][a-z]?): ([^|]+)\|([^|]+)"
 )
 FAINT_PATTERN = re.compile(r"^\|faint\|(p[12][a-z]?): ([^|]+)")
+MOVE_PATTERN = re.compile(r"^\|move\|(p[12][a-z]?): ([^|]+)\|([^|]+)")
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,7 @@ def parse_replay_payload(match_id: str, payload: dict) -> pl.DataFrame:
     player_ratings: dict[str, int] = {}
     rosters: dict[str, list[str]] = {"p1": [], "p2": []}
     active_species: dict[str, str] = {}
+    observed_moves: dict[str, dict[str, set[str]]] = {"p1": {}, "p2": {}}
     faint_events: list[FaintEvent] = []
     winner = "Unknown"
     turns = 0
@@ -132,6 +135,13 @@ def parse_replay_payload(match_id: str, payload: dict) -> pl.DataFrame:
         if active_match:
             actor, _, details = active_match.groups()
             active_species[actor] = _species_from_details(details)
+
+        move_match = MOVE_PATTERN.search(line)
+        if move_match:
+            actor, nickname, move = move_match.groups()
+            species = active_species.get(actor, nickname)
+            side_moves = observed_moves.setdefault(_side(actor), {})
+            side_moves.setdefault(species, set()).add(move)
 
         faint_match = FAINT_PATTERN.search(line)
         if faint_match:
@@ -163,6 +173,11 @@ def parse_replay_payload(match_id: str, payload: dict) -> pl.DataFrame:
             "won": player == winner,
             "turns": turns,
             "pokemon": rosters.get(slot, []),
+            "moves": sorted(
+                encode_observed_move(species, move)
+                for species, move_names in observed_moves.get(slot, {}).items()
+                for move in move_names
+            ),
             "uploadtime": upload_time,
             "first_ko_turn": first_ko.turn,
             "first_ko_player": first_ko.player,

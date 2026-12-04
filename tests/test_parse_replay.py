@@ -18,6 +18,8 @@ class ParseReplayTests(unittest.TestCase):
                 "|turn|1",
                 "|switch|p1a: Tusk|Great Tusk, L100, M|100/100",
                 "|switch|p2a: Pult|Dragapult, L100, M|100/100",
+                "|move|p1a: Tusk|Stealth Rock|p2a: Pult",
+                "|move|p2a: Pult|U-turn|p1a: Tusk",
                 "|turn|7",
                 "|faint|p2a: Pult",
                 "|turn|28",
@@ -36,7 +38,9 @@ class ParseReplayTests(unittest.TestCase):
         self.assertEqual(bob["rating"], 1580)
         self.assertEqual(alice["turns"], 28)
         self.assertEqual(alice["pokemon"], ["Great Tusk, M", "Kingambit, F"])
-        self.assertEqual(alice["schema_version"], 2)
+        self.assertEqual(alice["schema_version"], 3)
+        self.assertEqual(alice["moves"], ["Great Tusk :: Stealth Rock"])
+        self.assertEqual(bob["moves"], ["Dragapult :: U-turn"])
         self.assertTrue(alice["got_first_ko"])
         self.assertFalse(bob["got_first_ko"])
         self.assertEqual(alice["first_ko_turn"], 7)
@@ -82,7 +86,7 @@ class ParseReplayTests(unittest.TestCase):
 
         frame = parse_replay_payload("gen9ou-forfeit", payload)
 
-        self.assertEqual(frame["schema_version"].to_list(), [2, 2])
+        self.assertEqual(frame["schema_version"].to_list(), [3, 3])
         self.assertEqual(frame["total_faints"].to_list(), [0, 0])
         self.assertEqual(frame["got_first_ko"].to_list(), [None, None])
         self.assertEqual(frame["first_ko_turn"].to_list(), [None, None])

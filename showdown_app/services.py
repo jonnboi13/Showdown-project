@@ -6,8 +6,12 @@ import polars as pl
 import streamlit as st
 
 from showdown_app.analytics import (
+    compute_first_ko_conversion_by_strategy_and_turn,
     compute_first_ko_by_rating,
+    compute_first_ko_by_strategy,
+    compute_tied_ko_by_strategy,
     compute_first_ko_by_turn,
+    compute_recovery_by_strategy_and_turn,
     compute_first_ko_summary,
     compute_meta_summary,
     compute_pokemon_stats,
@@ -16,7 +20,10 @@ from showdown_app.analytics import (
     compute_usage_movers,
     get_all_pokemon,
     get_first_ko_matches,
+    get_tied_ko_matches,
     get_player_leaderboard,
+    get_player_loss_analysis,
+    get_player_matchup_analysis,
     get_player_profile,
     get_pokemon_matches,
     get_pokemon_teammates,
@@ -57,6 +64,41 @@ def cached_first_ko_by_rating(
     return compute_first_ko_by_rating(dataset_path, minimum_rating)
 
 
+@st.cache_data(show_spinner=False, ttl=1200)
+def cached_first_ko_by_strategy(
+    dataset_path: str,
+    minimum_rating: int,
+) -> pl.DataFrame:
+    return compute_first_ko_by_strategy(dataset_path, minimum_rating)
+
+
+@st.cache_data(show_spinner=False, ttl=1200)
+def cached_first_ko_conversion_by_strategy_and_turn(
+    dataset_path: str,
+    minimum_rating: int,
+) -> pl.DataFrame:
+    return compute_first_ko_conversion_by_strategy_and_turn(
+        dataset_path,
+        minimum_rating,
+    )
+
+
+@st.cache_data(show_spinner=False, ttl=1200)
+def cached_recovery_by_strategy_and_turn(
+    dataset_path: str,
+    minimum_rating: int,
+) -> pl.DataFrame:
+    return compute_recovery_by_strategy_and_turn(dataset_path, minimum_rating)
+
+
+@st.cache_data(show_spinner=False, ttl=1200)
+def cached_tied_ko_by_strategy(
+    dataset_path: str,
+    minimum_rating: int,
+) -> pl.DataFrame:
+    return compute_tied_ko_by_strategy(dataset_path, minimum_rating)
+
+
 @st.cache_data(show_spinner=False, ttl=900)
 def cached_first_ko_matches(
     dataset_path: str,
@@ -64,6 +106,15 @@ def cached_first_ko_matches(
     limit: int,
 ) -> pl.DataFrame:
     return get_first_ko_matches(dataset_path, minimum_rating, limit=limit)
+
+
+@st.cache_data(show_spinner=False, ttl=900)
+def cached_tied_ko_matches(
+    dataset_path: str,
+    minimum_rating: int,
+    limit: int,
+) -> pl.DataFrame:
+    return get_tied_ko_matches(dataset_path, minimum_rating, limit=limit)
 
 
 @st.cache_data(show_spinner=False, ttl=1800)
@@ -132,11 +183,13 @@ def cached_player_leaderboard(
     dataset_path: str,
     minimum_rating: int,
     minimum_matches: int,
+    limit: int = 100,
 ) -> pl.DataFrame:
     return get_player_leaderboard(
         dataset_path,
         minimum_rating,
         minimum_matches=minimum_matches,
+        limit=limit,
     )
 
 
@@ -147,6 +200,30 @@ def cached_player_profile(
     minimum_rating: int,
 ) -> tuple[dict, pl.DataFrame, pl.DataFrame]:
     return get_player_profile(dataset_path, player, minimum_rating)
+
+
+@st.cache_data(show_spinner=False, ttl=1200)
+def cached_player_loss_analysis(
+    dataset_path: str,
+    player: str,
+    minimum_rating: int,
+) -> dict:
+    return get_player_loss_analysis(dataset_path, player, minimum_rating)
+
+
+@st.cache_data(show_spinner=False, ttl=1200)
+def cached_player_matchup_analysis(
+    dataset_path: str,
+    player: str,
+    minimum_rating: int,
+    global_stats: pl.DataFrame,
+) -> dict:
+    return get_player_matchup_analysis(
+        dataset_path,
+        player,
+        minimum_rating,
+        global_stats,
+    )
 
 
 @st.cache_data(show_spinner=False, ttl=900)

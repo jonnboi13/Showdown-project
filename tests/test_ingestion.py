@@ -66,9 +66,9 @@ class IngestionTests(unittest.TestCase):
             result = pl.read_parquet(batch_path)
             manifest = json.loads(manifest_path.read_text())
             self.assertEqual(completed, 1)
-            self.assertEqual(result["schema_version"].to_list(), [2, 2])
+            self.assertEqual(result["schema_version"].to_list(), [3, 3])
             self.assertEqual(result["got_first_ko"].to_list(), [True, False])
-            self.assertEqual(manifest["batch_schema_versions"][file_name], 2)
+            self.assertEqual(manifest["batch_schema_versions"][file_name], 3)
 
 
 if __name__ == "__main__":

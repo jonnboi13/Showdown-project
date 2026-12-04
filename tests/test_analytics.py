@@ -4,7 +4,12 @@ from pathlib import Path
 
 import polars as pl
 
-from showdown_app.analytics import compute_meta_summary, compute_pokemon_stats
+from showdown_app.analytics import (
+    compute_meta_summary,
+    compute_pokemon_stats,
+    get_player_matchup_analysis,
+    get_player_profile,
+)
 
 
 class AnalyticsTests(unittest.TestCase):
@@ -73,6 +78,30 @@ class AnalyticsTests(unittest.TestCase):
         alomomola = stats.filter(pl.col("pokemon") == "Alomomola")
         self.assertEqual(alomomola.height, 1)
         self.assertEqual(alomomola["appearances"][0], 2)
+
+    def test_player_profile_keeps_both_sides_of_selected_matches(self) -> None:
+        summary, _, matches = get_player_profile(
+            self.dataset_path,
+            player="Alice",
+            min_rating=1500,
+        )
+
+        self.assertEqual(summary["matches"], 1)
+        self.assertEqual(matches.height, 1)
+        self.assertEqual(matches["winner"][0], "Alice")
+        self.assertEqual(matches["loser"][0], "Bob")
+        self.assertEqual(matches["avg_rating"][0], 1590)
+
+    def test_player_matchup_analysis_handles_legacy_columns(self) -> None:
+        result = get_player_matchup_analysis(
+            self.dataset_path,
+            player="Alice",
+            min_rating=1500,
+            global_stats=compute_pokemon_stats(self.dataset_path, min_rating=0),
+        )
+
+        self.assertIn("strategy_counters", result)
+        self.assertIn("pokemon_counters", result)
 
 
 if __name__ == "__main__":

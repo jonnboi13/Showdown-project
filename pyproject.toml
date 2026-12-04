@@ -1,12 +1,36 @@
 [project]
 name = "showdown-meta-lab"
-version = "2.1.0"
-description = "A versioned Pokémon Showdown replay pipeline and linked Streamlit analysis"
+version = "2.3.0"
+description = "A versioned Pokémon Showdown replay pipeline, Cog library, and linked analysis"
+readme = "README.md"
 requires-python = ">=3.11"
+authors = [
+  { name = "Jonathan Oliphant" },
+]
 dependencies = [
   "polars==1.43.2",
   "requests==2.34.2",
   "streamlit==1.62.0",
+]
+
+[project.scripts]
+showdown-meta-lab = "showdown_meta_lab.cli:main"
+
+[project.urls]
+Dashboard = "https://showdown-projectgit-mbetkr9fi9vhup2xqbggbq.streamlit.app"
+Repository = "https://github.com/Jonnboi13/Showdown-project"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = [
+  "showdown_app*",
+  "showdown_cogs*",
+  "showdown_meta_lab*",
+  "showdown_ops*",
+  "showdown_pipeline*",
 ]
 
 [tool.ruff]

@@ -40,6 +40,7 @@ def load_manifest(tier: str) -> dict:
     manifest.setdefault("manifest_schema_version", 2)
     manifest.setdefault("record_schema_version", 1)
     manifest.setdefault("batch_schema_versions", {})
+    manifest.setdefault("enrichment_failures", {})
     return manifest
 
 
@@ -167,21 +168,55 @@ def _matches_for_batch(manifest: dict, file_name: str) -> list[str]:
     )
 
 
+def _enriched_match_ids(frame: pl.DataFrame) -> set[str]:
+    """Return replay IDs whose two team rows have the current schema."""
+    frame = coerce_team_records(frame)
+    if frame.is_empty():
+        return set()
+    return set(
+        frame.filter(pl.col("schema_version") >= RECORD_SCHEMA_VERSION)
+        .group_by("match_id")
+        .agg(pl.len().alias("row_count"))
+        .filter(pl.col("row_count") == 2)
+        .get_column("match_id")
+        .to_list()
+    )
+
+
+def _replace_match_rows(
+    frame: pl.DataFrame,
+    match_id: str,
+    enriched: pl.DataFrame,
+) -> pl.DataFrame:
+    """Replace one replay's legacy rows with its parsed current-schema rows."""
+    remaining = frame.filter(pl.col("match_id") != match_id)
+    return coerce_team_records(pl.concat([remaining, enriched], how="vertical_relaxed"))
+
+
 def enrich_existing_batches(
     tier: str,
     max_batches: int = 10,
     request_delay: float = 0.2,
+    progress_interval: int = 500,
+    match_id: str | None = None,
 ) -> int:
-    """Re-fetch legacy batches and replace them atomically with schema-v2 rows.
+    """Resume replay-level enrichment from the GitHub Release working copy.
 
-    Progress is persisted per batch in the manifest. A batch is replaced only
-    when every mapped replay was fetched and parsed successfully, so interrupted
-    or partial runs cannot silently create a mixed or incomplete batch.
+    Each successful replay is written atomically into its batch immediately.
+    Failed replay IDs and errors are persisted in the manifest, so an
+    interrupted run can resume without refetching completed replays.
     """
     manifest = load_manifest(tier)
     batch_versions = manifest["batch_schema_versions"]
+    failures = manifest["enrichment_failures"]
     batch_directory = DATA_ROOT / "raw_batches" / tier
     all_batches = sorted(set(manifest["file_mappings"].values()))
+    if match_id is not None:
+        mapped_file = manifest["file_mappings"].get(match_id)
+        if mapped_file is None:
+            print(f"[{tier}] match not found in release manifest: {match_id}")
+            return 0
+        all_batches = [mapped_file]
     pending_batches = [
         file_name
         for file_name in all_batches
@@ -192,9 +227,10 @@ def enrich_existing_batches(
     completed = 0
 
     print(
-        f"[{tier}] enrichment: {len(pending_batches):,} legacy batches pending; "
-        f"processing up to {max_batches:,}"
+        f"[{tier}] enrichment: {len(pending_batches):,} legacy batches pending"
     )
+    processed_matches = 0
+    consecutive_failures = 0
     for position, file_name in enumerate(selected_batches, start=1):
         match_ids = _matches_for_batch(manifest, file_name)
         file_path = batch_directory / file_name
@@ -202,31 +238,58 @@ def enrich_existing_batches(
             print(f"[{tier}] cannot enrich {file_name}: batch or mappings missing")
             continue
 
-        frames: list[pl.DataFrame] = []
-        failed: list[str] = []
-        for match_id in match_ids:
+        current = coerce_team_records(pl.read_parquet(file_path))
+        enriched_ids = _enriched_match_ids(current)
+        unresolved = [
+            current_match_id
+            for current_match_id in match_ids
+            if current_match_id not in enriched_ids
+            and (match_id is None or current_match_id == match_id)
+        ]
+        batch_failures = failures.setdefault(file_name, {})
+
+        for current_match_id in unresolved:
             try:
-                frames.append(fetch_and_parse_replay(match_id, session))
+                enriched = fetch_and_parse_replay(current_match_id, session)
+                actual_ids = set(enriched.get_column("match_id").unique())
+                if actual_ids != {current_match_id} or enriched.height != 2:
+                    raise ValueError("replay did not produce exactly two team rows")
+                current = _replace_match_rows(current, current_match_id, enriched)
+                _atomic_write_parquet(current, file_path)
+                batch_failures.pop(current_match_id, None)
+                consecutive_failures = 0
+                processed_matches += 1
+                if processed_matches % progress_interval == 0:
+                    print(f"[{tier}] enrichment progress: {processed_matches:,} replays")
             except (requests.RequestException, KeyError, ValueError) as exc:
-                failed.append(match_id)
-                print(f"[{tier}] enrichment fetch failed for {match_id}: {exc}")
+                batch_failures[current_match_id] = str(exc)
+                consecutive_failures += 1
+                print(f"[{tier}] enrichment fetch failed for {current_match_id}: {exc}")
+                if consecutive_failures >= 5:
+                    print(
+                        f"[{tier}] stopping after {consecutive_failures} consecutive failures; "
+                        "rerun will resume from the last checkpoint"
+                    )
+                    save_manifest(tier, manifest)
+                    return completed
+            save_manifest(tier, manifest)
             time.sleep(request_delay)
 
-        if failed:
+        current = pl.read_parquet(file_path)
+        remaining = set(match_ids) - _enriched_match_ids(current)
+        if remaining:
+            batch_versions[file_name] = min(
+                int(batch_versions.get(file_name, 1)), RECORD_SCHEMA_VERSION - 1
+            )
+            save_manifest(tier, manifest)
             print(
-                f"[{tier}] kept {file_name} unchanged because "
-                f"{len(failed):,} replay(s) failed"
+                f"[{tier}] checkpointed {file_name}; "
+                f"{len(remaining):,} replay(s) still need enrichment"
             )
             continue
 
-        combined = coerce_team_records(pl.concat(frames, how="vertical_relaxed"))
-        actual_ids = set(combined.get_column("match_id").unique())
-        if actual_ids != set(match_ids) or combined.height != len(match_ids) * 2:
-            print(f"[{tier}] kept {file_name} unchanged: match validation failed")
-            continue
-
-        _atomic_write_parquet(combined, file_path)
         batch_versions[file_name] = RECORD_SCHEMA_VERSION
+        failures.pop(file_name, None)
         save_manifest(tier, manifest)
         completed += 1
         print(
@@ -254,6 +317,8 @@ def main() -> None:
     parser.add_argument("--max-pages", type=int, default=100)
     parser.add_argument("--max-enrichment-batches", type=int, default=10)
     parser.add_argument("--request-delay", type=float, default=0.2)
+    parser.add_argument("--progress-interval", type=int, default=500)
+    parser.add_argument("--match-id", help="Retry one replay from the release manifest.")
     arguments = parser.parse_args()
     selected_tiers = list(TIERS) if arguments.tier == "all" else [arguments.tier]
 
@@ -263,6 +328,8 @@ def main() -> None:
                 tier,
                 max_batches=arguments.max_enrichment_batches,
                 request_delay=arguments.request_delay,
+                progress_interval=arguments.progress_interval,
+                match_id=arguments.match_id,
             )
         if arguments.mode in {"incremental", "both"}:
             ingest_tier(

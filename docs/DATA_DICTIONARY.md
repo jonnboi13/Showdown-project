@@ -4,7 +4,7 @@ Each row represents one player's team in one public Pokémon Showdown replay. A 
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | integer | Record contract version. Version 2 contains first-KO fields; version 1 is legacy data awaiting enrichment. |
+| `schema_version` | integer | Record contract version. Version 2 adds first-KO fields; version 3 also captures observed moves. Version 1 is legacy data awaiting enrichment. |
 | `match_id` | string | Public replay identifier and replay URL slug. |
 | `format` | string | Competitive ruleset, such as `gen9ou`. |
 | `rating` | integer or null | Player Elo parsed from the replay log in schema v2. Legacy rows contain the replay-level rating on both team records. |
@@ -12,6 +12,7 @@ Each row represents one player's team in one public Pokémon Showdown replay. A 
 | `won` | boolean | Whether this player won the battle. |
 | `turns` | integer | Number of turns in the completed replay. |
 | `pokemon` | list of strings | The six team members revealed in the replay log. |
+| `moves` | list of strings or null | Species/move pairs observed in replay events, encoded as `Species :: Move`. This is not necessarily the complete imported moveset. Null means the batch predates move capture; an empty list means a schema-v3 replay contained no observed move event. |
 | `uploadtime` | integer | Replay upload time as Unix seconds. |
 | `first_ko_turn` | integer or null | Turn containing the first faint event. Null for parsed no-KO matches and unenriched legacy rows. |
 | `first_ko_player` | string or null | Player whose opponent was the only side to faint on the first fainting turn. |
@@ -28,6 +29,8 @@ Each row represents one player's team in one public Pokémon Showdown replay. A 
 - **Usage change:** latest seven-day usage minus the preceding seven-day usage, in percentage points.
 - **First-KO win rate:** wins by the credited first-KO side divided by matches with one unambiguous credited side.
 - **First-KO coverage:** matches with one unambiguous first-KO side divided by all filtered matches.
+- **Strategy first-KO share:** eligible team sides of one strategy that received first-KO credit divided by all eligible team sides with that strategy.
+- **Strategy first-KO conversion:** wins divided by teams that took the first KO within that strategy.
 
 ## First-KO operational definition
 

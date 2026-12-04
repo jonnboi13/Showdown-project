@@ -8,7 +8,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -27,10 +26,16 @@ def main() -> None:
     arguments = parser.parse_args()
 
     print("Compiling Python modules…")
-    if not compileall.compile_dir(PROJECT_ROOT / "showdown_app", quiet=1):
-        raise SystemExit("Application compilation failed.")
-    if not compileall.compile_dir(PROJECT_ROOT / "showdown_pipeline", quiet=1):
-        raise SystemExit("Pipeline compilation failed.")
+    package_directories = [
+        "showdown_app",
+        "showdown_cogs",
+        "showdown_meta_lab",
+        "showdown_ops",
+        "showdown_pipeline",
+    ]
+    for directory in package_directories:
+        if not compileall.compile_dir(PROJECT_ROOT / directory, quiet=1):
+            raise SystemExit(f"{directory} compilation failed.")
     if not compileall.compile_dir(PROJECT_ROOT / "scripts", quiet=1):
         raise SystemExit("Script compilation failed.")
 
