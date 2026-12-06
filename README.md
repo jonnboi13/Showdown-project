@@ -41,6 +41,14 @@ A normal battle produces two team records, so this release represents about 176,
 - **Battles:** searchable replay records with linked players, linked Pokémon, both rosters, and the original Showdown replay.
 - **About the data:** definitions, pipeline architecture, source status, and limitations.
 
+## Project journal
+
+The [GitHub Pages project journal](docs/index.md) presents the project as a set
+of readable posts covering the motivation, replay pipeline, manifest, First-KO
+study, team classification, player coach, Python library, interface design, and
+limitations. The technical Markdown documents remain available as reference
+contracts alongside the journal.
+
 ## Data source design
 
 GitHub Releases are the dashboard's source of truth. The app does not read a repository-local `data/` directory.
