@@ -50,7 +50,8 @@ title: Pokémon Showdown Meta Lab Blog
     </div>
 
     <div class="blog-grid">
-{% for post in site.posts %}
+{% assign ordered_posts = site.posts | sort: "order" %}
+{% for post in ordered_posts %}
   <article class="blog-card">
     <div class="blog-card-topline"><span>{{ forloop.index | prepend: "0" | slice: -2, 2 }}</span><span>{{ post.categories | join: " · " }}</span></div>
     <h2><a href="{{ post.url | relative_url }}">{{ post.title }}</a></h2>

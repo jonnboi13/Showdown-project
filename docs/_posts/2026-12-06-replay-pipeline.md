@@ -1,7 +1,8 @@
 ---
 layout: post
 title: "How the Replay Data Pipeline Works"
-date: 2026-12-06
+date: 2026-11-08
+order: 2
 categories: [pipeline, engineering]
 permalink: /blog/replay-pipeline/
 ---

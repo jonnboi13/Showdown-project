@@ -1,7 +1,8 @@
 ---
 layout: post
 title: "Designing a Dashboard That Says What to Do Next"
-date: 2026-12-06
+date: 2026-11-02
+order: 8
 categories: [product, interface]
 permalink: /blog/dashboard-design/
 ---

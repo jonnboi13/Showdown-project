@@ -1,7 +1,8 @@
 ---
 layout: post
 title: "The Manifest Is the Memory of the Pipeline"
-date: 2026-12-06
+date: 2026-11-07
+order: 3
 categories: [pipeline, data]
 permalink: /blog/versioned-data/
 ---

@@ -1,7 +1,8 @@
 ---
 layout: post
 title: "How the App Decides What Kind of Team It Is Looking At"
-date: 2026-12-06
+date: 2026-11-05
+order: 5
 categories: [analysis, strategy]
 permalink: /blog/team-strategy-classification/
 ---

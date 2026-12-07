@@ -1,7 +1,8 @@
 ---
 layout: post
 title: "Turning Replay Statistics into a Player Coach"
-date: 2026-12-06
+date: 2026-11-04
+order: 6
 categories: [product, coaching]
 permalink: /blog/player-coach/
 ---

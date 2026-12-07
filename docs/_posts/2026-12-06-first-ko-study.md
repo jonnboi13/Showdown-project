@@ -1,7 +1,8 @@
 ---
 layout: post
 title: "What Does the First KO Tell Us?"
-date: 2026-12-06
+date: 2026-11-06
+order: 4
 categories: [analysis, first-ko]
 permalink: /blog/first-ko-study/
 ---

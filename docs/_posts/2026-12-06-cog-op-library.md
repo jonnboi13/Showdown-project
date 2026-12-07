@@ -1,7 +1,8 @@
 ---
 layout: post
 title: "Why the Project Includes a Python Library and Cog/Op Boundaries"
-date: 2026-12-06
+date: 2026-11-03
+order: 7
 categories: [engineering, package-design]
 permalink: /blog/cog-op-library/
 ---

@@ -1,7 +1,8 @@
 ---
 layout: post
 title: "Why Build a Pokémon Showdown Replay Analytics Lab?"
-date: 2026-12-06
+date: 2026-11-09
+order: 1
 categories: [project, motivation]
 permalink: /blog/why-this-project/
 ---
