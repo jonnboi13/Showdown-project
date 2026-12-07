@@ -18,6 +18,21 @@ metagame facts, classify a team, and produce First-KO evidence. They return
 structured, JSON-friendly results that can be used from Python, the command
 line, Streamlit, or a future explanation layer.
 
+## Part of the project is learning a new architecture
+
+I also chose this structure because I wanted to become familiar with the Cog
+and Op format. This is my first project using that idea, so the boundaries are
+deliberate practice as well as an implementation choice. Breaking the work into
+small Cogs helps me learn how to define one responsibility, one input contract,
+and one inspectable result. Composing those Cogs into Ops helps me practice
+building a larger workflow without hiding every step inside one application
+function.
+
+The goal is not to suggest that every part of the project requires an AI model.
+The replay parsing and statistical analysis remain deterministic. The Cog/Op
+structure gives me a clear place to add an optional explanation layer later,
+while keeping the underlying evidence useful and testable on its own.
+
 ## What a Cog means here
 
 In this project, a Cog is a bounded deterministic capability. Examples include:
