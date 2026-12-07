@@ -22,18 +22,18 @@ layout: default
 </div>
 
 <nav class="post-navigation" aria-label="Blog post navigation">
-  {% if page.previous %}
-    <a href="{{ page.previous.url | relative_url }}">
-      <span>Next post</span>
-      <strong>{{ page.previous.title }} →</strong>
+  {% if page.next %}
+    <a href="{{ page.next.url | relative_url }}">
+      <span>Previous post</span>
+      <strong>← {{ page.next.title }}</strong>
     </a>
   {% else %}
     <span></span>
   {% endif %}
-  {% if page.next %}
-    <a class="post-navigation-next" href="{{ page.next.url | relative_url }}">
-      <span>Previous post</span>
-      <strong>← {{ page.next.title }}</strong>
+  {% if page.previous %}
+    <a class="post-navigation-next" href="{{ page.previous.url | relative_url }}">
+      <span>Next post</span>
+      <strong>{{ page.previous.title }} →</strong>
     </a>
   {% endif %}
 </nav>
