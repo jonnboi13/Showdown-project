@@ -53,3 +53,5 @@ benchmark of sample teams with human-agreed labels and tags. Threshold changes
 should improve agreement with that benchmark without hiding the evidence behind
 the result.
 
+The full score weights, thresholds, and independent tags are listed in the [team strategy reference]({{ site.baseurl }}/reference/team-strategy-classification/).
+

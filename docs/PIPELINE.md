@@ -1,3 +1,9 @@
+---
+layout: page
+title: Replay Data Pipeline
+permalink: /reference/pipeline/
+---
+
 # Replay data pipeline
 
 ## Goal

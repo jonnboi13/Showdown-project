@@ -1,3 +1,9 @@
+---
+layout: page
+title: Architecture
+permalink: /reference/architecture/
+---
+
 # Architecture
 
 ## Purpose

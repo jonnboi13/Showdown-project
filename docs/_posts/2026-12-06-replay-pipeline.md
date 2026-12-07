@@ -63,3 +63,5 @@ public replays → API responses → parsed records → Parquet batches
 → manifest + release → validated cache → dashboard analysis
 ```
 
+For the exact stage contracts, see the [technical pipeline reference]({{ site.baseurl }}/reference/pipeline/).
+

@@ -1,3 +1,9 @@
+---
+layout: page
+title: First-KO Analysis Plan
+permalink: /reference/first-ko-analysis/
+---
+
 # First-KO analysis plan
 
 ## Research question

@@ -1,3 +1,9 @@
+---
+layout: page
+title: Data Dictionary
+permalink: /reference/data-dictionary/
+---
+
 # Data dictionary
 
 Each row represents one player's team in one public Pokémon Showdown replay. A normal battle therefore creates two rows.

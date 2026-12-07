@@ -46,6 +46,8 @@ The purpose of those breakdowns is not to claim that a first KO causes a win.
 They help identify where the association is strongest, where it weakens, and
 which kinds of battles deserve closer review.
 
+The formal definitions and exclusions are documented in the [First-KO analysis plan]({{ site.baseurl }}/reference/first-ko-analysis/).
+
 ## The statistical check
 
 The 50% line is an even-split baseline. If the entire 95% interval sits above

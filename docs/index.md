@@ -33,9 +33,14 @@ The project has two connected goals:
 
 - [Live Streamlit dashboard](https://showdown-projectgit-mbetkr9fi9vhup2xqbggbq.streamlit.app)
 - [Source repository](https://github.com/jonnboi13/Showdown-project)
-- [Technical pipeline contract](PIPELINE.md)
-- [Data dictionary](DATA_DICTIONARY.md)
-- [First-KO analysis plan](FIRST_KO_ANALYSIS.md)
-- [Team strategy contract](TEAM_STRATEGY_CLASSIFICATION.md)
-- [Cog/Op library guide](COG_OP_LIBRARY.md)
+
+### Technical reference
+
+- [Architecture]({{ site.baseurl }}/reference/architecture/)
+- [Pipeline contract]({{ site.baseurl }}/reference/pipeline/)
+- [Data dictionary]({{ site.baseurl }}/reference/data-dictionary/)
+- [First-KO analysis plan]({{ site.baseurl }}/reference/first-ko-analysis/)
+- [Team strategy contract]({{ site.baseurl }}/reference/team-strategy-classification/)
+- [Cog/Op library guide]({{ site.baseurl }}/reference/cog-op-library/)
+- [Project journal source]({{ site.baseurl }}/reference/project-journal/)
 

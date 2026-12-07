@@ -1,3 +1,9 @@
+---
+layout: page
+title: Project Journal Source
+permalink: /reference/project-journal/
+---
+
 # Project Journal
 
 This is the short story of the project: what problem it addresses, how the data

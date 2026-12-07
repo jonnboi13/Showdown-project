@@ -1,3 +1,9 @@
+---
+layout: page
+title: Cog/Op Python Library
+permalink: /reference/cog-op-library/
+---
+
 # Cog/Op Python library
 
 The distribution is named `showdown-meta-lab`. It exposes deterministic Cogs

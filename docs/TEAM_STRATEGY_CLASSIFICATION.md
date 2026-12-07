@@ -1,3 +1,9 @@
+---
+layout: page
+title: Team Strategy Classification
+permalink: /reference/team-strategy-classification/
+---
+
 # Team strategy classification
 
 ## Purpose
