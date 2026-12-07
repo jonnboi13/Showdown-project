@@ -3,7 +3,7 @@ layout: post
 title: "Why Build a Pokémon Showdown Replay Analytics Lab?"
 date: 2026-12-06
 categories: [project, motivation]
-permalink: /journal/why-this-project/
+permalink: /blog/why-this-project/
 ---
 
 ## A replay is useful, but a replay collection is where the questions begin

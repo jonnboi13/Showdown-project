@@ -3,7 +3,7 @@ layout: post
 title: "The Manifest Is the Memory of the Pipeline"
 date: 2026-12-06
 categories: [pipeline, data]
-permalink: /journal/versioned-data/
+permalink: /blog/versioned-data/
 ---
 
 ## A folder of Parquet files is not enough

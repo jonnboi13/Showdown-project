@@ -3,7 +3,7 @@ layout: post
 title: "What the Data Cannot Tell Us Yet"
 date: 2026-12-06
 categories: [methodology, future-work]
-permalink: /journal/limitations-next-steps/
+permalink: /blog/limitations-next-steps/
 ---
 
 ## Public replays are a selected sample

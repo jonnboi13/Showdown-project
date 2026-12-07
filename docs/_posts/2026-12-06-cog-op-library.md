@@ -3,7 +3,7 @@ layout: post
 title: "Why the Project Includes a Python Library and Cog/Op Boundaries"
 date: 2026-12-06
 categories: [engineering, package-design]
-permalink: /journal/cog-op-library/
+permalink: /blog/cog-op-library/
 ---
 
 ## The dashboard is not the whole project

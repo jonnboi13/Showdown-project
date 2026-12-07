@@ -3,7 +3,7 @@ layout: post
 title: "How the App Decides What Kind of Team It Is Looking At"
 date: 2026-12-06
 categories: [analysis, strategy]
-permalink: /journal/team-strategy-classification/
+permalink: /blog/team-strategy-classification/
 ---
 
 ## Strategy labels should be explainable

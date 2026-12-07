@@ -3,7 +3,7 @@ layout: post
 title: "How the Replay Data Pipeline Works"
 date: 2026-12-06
 categories: [pipeline, engineering]
-permalink: /journal/replay-pipeline/
+permalink: /blog/replay-pipeline/
 ---
 
 ## The dashboard begins before the dashboard

@@ -3,7 +3,7 @@ layout: post
 title: "What Does the First KO Tell Us?"
 date: 2026-12-06
 categories: [analysis, first-ko]
-permalink: /journal/first-ko-study/
+permalink: /blog/first-ko-study/
 ---
 
 ## The research question

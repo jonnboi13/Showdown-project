@@ -1,0 +1,150 @@
+---
+---
+
+@import "{{ site.theme }}";
+
+:root {
+  --meta-teal: #173f43;
+  --meta-teal-light: #2b6b70;
+  --meta-cream: #fff8e7;
+  --meta-red: #d9283b;
+  --meta-yellow: #ffd84d;
+  --meta-ink: #173a32;
+}
+
+body {
+  background: var(--meta-cream);
+}
+
+header h1 a,
+header h1 a:hover {
+  color: var(--meta-teal);
+}
+
+a {
+  color: var(--meta-red);
+}
+
+a:hover {
+  color: var(--meta-teal-light);
+}
+
+.blog-card-category {
+  color: var(--meta-red);
+  font-size: .74rem;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.blog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.1rem;
+  margin: 1.5rem 0 2rem;
+}
+
+.blog-card {
+  padding: 1.1rem 1.2rem 1.25rem;
+  background: rgba(255, 255, 255, .62);
+  border: 2px solid #b5c9b1;
+  border-top: 7px solid var(--meta-teal);
+  border-radius: .65rem;
+  box-shadow: 0 5px 0 #d3dfc9;
+}
+
+.blog-card h2 {
+  margin: .5rem 0 .3rem;
+  font-size: 1.25rem;
+  line-height: 1.15;
+}
+
+.blog-card h2 a {
+  color: var(--meta-ink);
+}
+
+.blog-card-date,
+.post-date {
+  color: #60736a;
+  font-size: .82rem;
+}
+
+.blog-card-link {
+  font-weight: 800;
+}
+
+.blog-back {
+  margin-bottom: 2rem;
+  font-weight: 800;
+}
+
+.post-page {
+  max-width: 760px;
+}
+
+.post-page h1 {
+  margin-bottom: .35rem;
+  color: var(--meta-teal);
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  line-height: 1.05;
+}
+
+.post-content h2 {
+  margin-top: 2.2rem;
+  color: var(--meta-teal);
+}
+
+.post-content blockquote {
+  margin: 1.5rem 0;
+  padding: 1rem 1.2rem;
+  background: #e8f0df;
+  border-left: 7px solid var(--meta-yellow);
+  color: var(--meta-ink);
+}
+
+.post-navigation {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 3rem;
+  padding-top: 1.2rem;
+  border-top: 2px solid #b5c9b1;
+}
+
+.post-navigation a {
+  display: block;
+  padding: .9rem 1rem;
+  background: #e8f0df;
+  border: 1px solid #b5c9b1;
+  border-radius: .45rem;
+  text-decoration: none;
+}
+
+.post-navigation span {
+  display: block;
+  color: #60736a;
+  font-size: .75rem;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.post-navigation strong {
+  display: block;
+  margin-top: .35rem;
+}
+
+.post-navigation-next {
+  text-align: right;
+}
+
+@media screen and (max-width: 700px) {
+  .blog-grid,
+  .post-navigation {
+    grid-template-columns: 1fr;
+  }
+
+  .post-navigation-next {
+    text-align: left;
+  }
+}

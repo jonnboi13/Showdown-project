@@ -1,0 +1,31 @@
+---
+layout: default
+---
+
+<p class="blog-back"><a href="{{ "/" | relative_url }}">← All blog posts</a></p>
+
+<article class="post-page">
+  <p class="blog-card-category">{{ page.categories | join: " · " }}</p>
+  <h1>{{ page.title }}</h1>
+  <p class="post-date">{{ page.date | date: "%B %-d, %Y" }}</p>
+  <div class="post-content">
+    {{ content }}
+  </div>
+</article>
+
+<nav class="post-navigation" aria-label="Blog post navigation">
+  {% if page.previous %}
+    <a href="{{ page.previous.url | relative_url }}">
+      <span>Previous post</span>
+      <strong>← {{ page.previous.title }}</strong>
+    </a>
+  {% else %}
+    <span></span>
+  {% endif %}
+  {% if page.next %}
+    <a class="post-navigation-next" href="{{ page.next.url | relative_url }}">
+      <span>Next post</span>
+      <strong>{{ page.next.title }} →</strong>
+    </a>
+  {% endif %}
+</nav>

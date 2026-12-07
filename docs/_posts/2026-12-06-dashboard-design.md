@@ -3,7 +3,7 @@ layout: post
 title: "Designing a Dashboard That Says What to Do Next"
 date: 2026-12-06
 categories: [product, interface]
-permalink: /journal/dashboard-design/
+permalink: /blog/dashboard-design/
 ---
 
 ## The problem with an information dump
@@ -33,7 +33,7 @@ The first screen should answer the need-to-know questions quickly:
 - What should I inspect next?
 
 Details such as the full data dictionary, strategy thresholds, and release
-validation belong in the methodology and project journal. They are important,
+validation belong in the technical reference pages. They are important,
 but they should be available on demand rather than placed in front of every
 visitor immediately.
 

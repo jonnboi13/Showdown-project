@@ -1,9 +1,9 @@
 ---
 layout: default
-title: Pokémon Showdown Meta Lab
+title: Pokémon Showdown Meta Lab Blog
 ---
 
-# Pokémon Showdown Meta Lab
+# Pokémon Showdown Meta Lab Blog
 
 ## From replay history to better battle decisions
 
@@ -12,22 +12,27 @@ replay only tells one small story. This project builds a reproducible pipeline
 that turns those logs into evidence about teams, strategies, matchups, and
 player decisions.
 
+The blog explains how the project was built, why its analysis is structured the
+way it is, and what the results can—and cannot—say.
+
 The project has two connected goals:
 
 1. Build trustworthy, versioned data from a changing public source.
 2. Turn that data into analysis a player can actually use.
 
-## Project journal
+## Blog posts
 
-- [Why build a replay analytics lab?]({{ site.baseurl }}/journal/why-this-project/)
-- [How the replay pipeline works]({{ site.baseurl }}/journal/replay-pipeline/)
-- [Why the manifest matters]({{ site.baseurl }}/journal/versioned-data/)
-- [What the First-KO study asks]({{ site.baseurl }}/journal/first-ko-study/)
-- [How team strategies are classified]({{ site.baseurl }}/journal/team-strategy-classification/)
-- [Turning statistics into a player coach]({{ site.baseurl }}/journal/player-coach/)
-- [The Python package and Cog/Op design]({{ site.baseurl }}/journal/cog-op-library/)
-- [Building a useful dashboard]({{ site.baseurl }}/journal/dashboard-design/)
-- [Limitations and next steps]({{ site.baseurl }}/journal/limitations-next-steps/)
+<div class="blog-grid">
+{% for post in site.posts %}
+  <article class="blog-card">
+    <p class="blog-card-category">{{ post.categories | join: " · " }}</p>
+    <h2><a href="{{ post.url | relative_url }}">{{ post.title }}</a></h2>
+    <p class="blog-card-date">{{ post.date | date: "%B %-d, %Y" }}</p>
+    <p>{{ post.excerpt | strip_html | truncate: 190 }}</p>
+    <a class="blog-card-link" href="{{ post.url | relative_url }}">Read post →</a>
+  </article>
+{% endfor %}
+</div>
 
 ## Explore the project
 
@@ -42,5 +47,5 @@ The project has two connected goals:
 - [First-KO analysis plan]({{ site.baseurl }}/reference/first-ko-analysis/)
 - [Team strategy contract]({{ site.baseurl }}/reference/team-strategy-classification/)
 - [Cog/Op library guide]({{ site.baseurl }}/reference/cog-op-library/)
-- [Project journal source]({{ site.baseurl }}/reference/project-journal/)
+- [Technical reference index]({{ site.baseurl }}/reference/)
 

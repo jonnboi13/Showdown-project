@@ -3,7 +3,7 @@ layout: post
 title: "Turning Replay Statistics into a Player Coach"
 date: 2026-12-06
 categories: [product, coaching]
-permalink: /journal/player-coach/
+permalink: /blog/player-coach/
 ---
 
 ## A dashboard needs a reason to return
