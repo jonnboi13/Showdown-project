@@ -3,29 +3,56 @@ layout: default
 title: Pokémon Showdown Meta Lab Blog
 ---
 
-# Pokémon Showdown Meta Lab Blog
+<div class="dex-home">
+  <section class="dex-hero">
+    <div class="dex-topline">
+      <span>FIELD RESEARCH TERMINAL // SHWD-09</span>
+      <span class="dex-online">● DATA ONLINE</span>
+    </div>
+    <div class="dex-hero-grid">
+      <div class="dex-mark" aria-hidden="true">
+        <div class="dex-ball"><span></span></div>
+        <p>META LAB</p>
+      </div>
+      <div class="dex-hero-copy">
+        <p class="dex-kicker">REPLAY EVIDENCE // PLAYER COACHING</p>
+        <h1>Pokémon Showdown<br><em>Meta Lab</em></h1>
+        <p class="dex-lede">Turn replay history into a next decision.</p>
+        <p class="dex-body">A reproducible data pipeline and player-focused analysis lab for discovering what happens in competitive battles—and what to review next.</p>
+        <div class="dex-chips">
+          <span>REPLAY → EVIDENCE</span>
+          <span>PIPELINE + ANALYSIS</span>
+          <span>PLAYER COACH</span>
+        </div>
+      </div>
+    </div>
+    <div class="dex-hero-footer">
+      <span>READ THE BUILD STORY</span>
+      <a href="#blog-posts">↓ Open the field notes</a>
+    </div>
+  </section>
 
-## From replay history to better battle decisions
+  <section class="dex-purpose">
+    <div>
+      <p class="section-kicker">MISSION BRIEF</p>
+      <h2>From public replays to useful decisions.</h2>
+    </div>
+    <p>Each post follows one part of the journey: collect reliable evidence, explain the analysis, and turn patterns into a focused coaching question.</p>
+  </section>
 
-Pokémon Showdown produces thousands of public battle replays, but an individual
-replay only tells one small story. This project builds a reproducible pipeline
-that turns those logs into evidence about teams, strategies, matchups, and
-player decisions.
+  <section id="blog-posts" class="dex-section">
+    <div class="section-heading">
+      <div>
+        <p class="section-kicker">FIELD NOTES // {{ site.posts | size }} ENTRIES</p>
+        <h2>Follow the build</h2>
+      </div>
+      <span class="section-index">01 / BLOG</span>
+    </div>
 
-The blog explains how the project was built, why its analysis is structured the
-way it is, and what the results can—and cannot—say.
-
-The project has two connected goals:
-
-1. Build trustworthy, versioned data from a changing public source.
-2. Turn that data into analysis a player can actually use.
-
-## Blog posts
-
-<div class="blog-grid">
+    <div class="blog-grid">
 {% for post in site.posts %}
   <article class="blog-card">
-    <p class="blog-card-category">{{ post.categories | join: " · " }}</p>
+    <div class="blog-card-topline"><span>{{ forloop.index | prepend: "0" | slice: -2, 2 }}</span><span>{{ post.categories | join: " · " }}</span></div>
     <h2><a href="{{ post.url | relative_url }}">{{ post.title }}</a></h2>
     <p class="blog-card-date">{{ post.date | date: "%B %-d, %Y" }}</p>
     <p>{{ post.excerpt | strip_html | truncate: 190 }}</p>
@@ -33,19 +60,19 @@ The project has two connected goals:
   </article>
 {% endfor %}
 </div>
+  </section>
 
-## Explore the project
-
-- [Live Streamlit dashboard](https://showdown-projectgit-mbetkr9fi9vhup2xqbggbq.streamlit.app)
-- [Source repository](https://github.com/jonnboi13/Showdown-project)
-
-### Technical reference
-
-- [Architecture]({{ site.baseurl }}/reference/architecture/)
-- [Pipeline contract]({{ site.baseurl }}/reference/pipeline/)
-- [Data dictionary]({{ site.baseurl }}/reference/data-dictionary/)
-- [First-KO analysis plan]({{ site.baseurl }}/reference/first-ko-analysis/)
-- [Team strategy contract]({{ site.baseurl }}/reference/team-strategy-classification/)
-- [Cog/Op library guide]({{ site.baseurl }}/reference/cog-op-library/)
-- [Technical reference index]({{ site.baseurl }}/reference/)
+  <section class="dex-reference">
+    <div>
+      <p class="section-kicker">REFERENCE DECK // TECHNICAL READOUT</p>
+      <h2>Need the system details?</h2>
+      <p>Open the contracts, data definitions, and analysis notes behind the dashboard.</p>
+    </div>
+    <div class="reference-links">
+      <a class="reference-primary" href="{{ site.baseurl }}/reference/">Open technical reference →</a>
+      <a href="https://showdown-projectgit-mbetkr9fi9vhup2xqbggbq.streamlit.app">Launch live dashboard ↗</a>
+      <a href="https://github.com/jonnboi13/Showdown-project">View source on GitHub ↗</a>
+    </div>
+  </section>
+</div>
 
