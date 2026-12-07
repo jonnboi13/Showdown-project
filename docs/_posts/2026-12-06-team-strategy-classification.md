@@ -5,6 +5,12 @@ date: 2026-11-05
 order: 5
 categories: [analysis, strategy]
 permalink: /blog/team-strategy-classification/
+previous_post:
+  title: "What Does the First KO Tell Us?"
+  url: /blog/first-ko-study/
+next_post:
+  title: "Turning Replay Statistics into a Player Coach"
+  url: /blog/player-coach/
 ---
 
 ## Strategy labels should be explainable

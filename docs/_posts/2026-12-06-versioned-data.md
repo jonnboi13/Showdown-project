@@ -5,6 +5,12 @@ date: 2026-11-07
 order: 3
 categories: [pipeline, data]
 permalink: /blog/versioned-data/
+previous_post:
+  title: "How the Replay Data Pipeline Works"
+  url: /blog/replay-pipeline/
+next_post:
+  title: "What Does the First KO Tell Us?"
+  url: /blog/first-ko-study/
 ---
 
 ## A folder of Parquet files is not enough

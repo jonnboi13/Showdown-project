@@ -5,6 +5,9 @@ date: 2026-11-09
 order: 1
 categories: [project, motivation]
 permalink: /blog/why-this-project/
+next_post:
+  title: "How the Replay Data Pipeline Works"
+  url: /blog/replay-pipeline/
 ---
 
 ## A replay is useful, but a replay collection is where the questions begin

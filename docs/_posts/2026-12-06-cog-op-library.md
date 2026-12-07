@@ -5,6 +5,12 @@ date: 2026-11-03
 order: 7
 categories: [engineering, package-design]
 permalink: /blog/cog-op-library/
+previous_post:
+  title: "Turning Replay Statistics into a Player Coach"
+  url: /blog/player-coach/
+next_post:
+  title: "Designing a Dashboard That Says What to Do Next"
+  url: /blog/dashboard-design/
 ---
 
 ## The dashboard is not the whole project

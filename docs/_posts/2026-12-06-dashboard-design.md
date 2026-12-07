@@ -5,6 +5,12 @@ date: 2026-11-02
 order: 8
 categories: [product, interface]
 permalink: /blog/dashboard-design/
+previous_post:
+  title: "Why the Project Includes a Python Library and Cog/Op Boundaries"
+  url: /blog/cog-op-library/
+next_post:
+  title: "What the Data Cannot Tell Us Yet"
+  url: /blog/limitations-next-steps/
 ---
 
 ## The problem with an information dump

@@ -5,6 +5,12 @@ date: 2026-11-06
 order: 4
 categories: [analysis, first-ko]
 permalink: /blog/first-ko-study/
+previous_post:
+  title: "The Manifest Is the Memory of the Pipeline"
+  url: /blog/versioned-data/
+next_post:
+  title: "How the App Decides What Kind of Team It Is Looking At"
+  url: /blog/team-strategy-classification/
 ---
 
 ## The research question

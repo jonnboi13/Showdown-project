@@ -5,6 +5,12 @@ date: 2026-11-04
 order: 6
 categories: [product, coaching]
 permalink: /blog/player-coach/
+previous_post:
+  title: "How the App Decides What Kind of Team It Is Looking At"
+  url: /blog/team-strategy-classification/
+next_post:
+  title: "Why the Project Includes a Python Library and Cog/Op Boundaries"
+  url: /blog/cog-op-library/
 ---
 
 ## A dashboard needs a reason to return

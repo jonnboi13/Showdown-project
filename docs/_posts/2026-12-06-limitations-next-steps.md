@@ -5,6 +5,9 @@ date: 2026-11-01
 order: 9
 categories: [methodology, future-work]
 permalink: /blog/limitations-next-steps/
+previous_post:
+  title: "Designing a Dashboard That Says What to Do Next"
+  url: /blog/dashboard-design/
 ---
 
 ## Public replays are a selected sample

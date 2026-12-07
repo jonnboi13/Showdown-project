@@ -5,6 +5,12 @@ date: 2026-11-08
 order: 2
 categories: [pipeline, engineering]
 permalink: /blog/replay-pipeline/
+previous_post:
+  title: "Why Build a Pokémon Showdown Replay Analytics Lab?"
+  url: /blog/why-this-project/
+next_post:
+  title: "The Manifest Is the Memory of the Pipeline"
+  url: /blog/versioned-data/
 ---
 
 ## The dashboard begins before the dashboard
